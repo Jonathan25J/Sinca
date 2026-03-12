@@ -1,0 +1,18 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: app.dockerfile
+    env_file:
+      - .env
+  database:
+    image: postgres:18.3
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - 54827:5432
+    volumes:
+      - ./database/data:/var/lib/postgresql/data
+      - ./database/scripts/create:/docker-entrypoint-initdb.d
