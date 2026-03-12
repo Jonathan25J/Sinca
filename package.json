@@ -4,7 +4,9 @@
   "description": "Discord app",
   "main": "index.js",
   "scripts": {
-    "start": "node index.js"
+    "start": "node index.js",
+    "migrate": "node database/migrations/runner.js",
+    "migrate:rollback": "node database/migrations/runner.js rollback"
   },
   "author": "Jonaqhan",
   "license": "ISC",

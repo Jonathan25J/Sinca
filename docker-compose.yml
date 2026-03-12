@@ -14,5 +14,4 @@ services:
     ports:
       - 54827:5432
     volumes:
-      - ./database/data:/var/lib/postgresql/data
-      - ./database/scripts/create:/docker-entrypoint-initdb.d
+      - ./database/data:/var/lib/postgresql

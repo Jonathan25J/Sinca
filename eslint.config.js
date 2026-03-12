@@ -1,13 +1,11 @@
 import { configs } from '@eslint/js';
 
-export default [
+module.exports = [
 	configs.recommended,
 	{
 		languageOptions: {
 			ecmaVersion: 'latest',
 		},
-		rules: {
-
-		},
+		rules: {},
 	},
 ];

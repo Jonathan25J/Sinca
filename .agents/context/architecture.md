@@ -8,8 +8,8 @@ Sinca is a Discord bot built with Node.js and discord.js v14. It listens for sla
 
 - **Runtime**: Node.js 23.5
 - **Discord integration**: discord.js v14
-- **Database**: PostgreSQL 17.2 (via `pg` driver — no ORM)
-- **Logging**: Winston (console transport only)
+- **Database**: PostgreSQL 18.3 (via `pg` driver — no ORM)
+- **Logging**: Winston (console + file transports — `logs/app.log`)
 - **Configuration**: dotenv (`.env` file)
 - **Containerization**: Docker + Docker Compose
 - **Linting**: ESLint 9
@@ -22,18 +22,35 @@ Sinca is a Discord bot built with Node.js and discord.js v14. It listens for sla
 index.js                  # Application entry point — bootstraps client, commands, and events
 deploy-commands.js        # CLI utility — registers slash commands with the Discord API
 logger.js                 # Shared Winston logger instance
+utils/
+  crypto.js             # ECDH key generation, AES-256-GCM encrypt/decrypt, payload serialization
 commands/
-  utility/                # Slash command modules (one file per command)
+  utility/              # Slash command modules (one file per command)
+  keypair/
+    keypair.js          # /keypair parent — mounts subcommands, dispatches via switch
+    create.js           # /keypair create  — { data, execute }
+    list.js             # /keypair list    — { data, execute }
+    remove.js           # /keypair remove  — { data, execute }
+  message/
+    message.js          # /message parent — mounts subcommands, dispatches via switch
+    send.js             # /message send    — { data, execute }
+    encrypt.js          # /message encrypt — { data, execute }
+    decrypt.js          # /message decrypt — { data, execute }
 events/
-  ready.js                # Discord event handlers (one file per event)
+  ready.js              # Discord event handlers (one file per event)
+  interactionCreate.js  # Routes slash command interactions to their handler
 database/
   management/
-    databaseManagement.js # Low-level DB connection and query utilities
+    databaseManagement.js # pg.Pool singleton, executeQuery, connectionHandling HOF
     services/
-      userService.js      # Domain service for Discord user persistence
-  scripts/
-    create/
-      tables.sql          # SQL schema (run on container init via docker-entrypoint-initdb.d)
+      userService.js    # Domain service for discord_user CRUD
+      keypairService.js # Domain service for keypair CRUD, default/daily provisioning
+  migrations/
+    runner.js                    # Migration runner — applies pending .sql files in order
+    001_create_discord_user.sql       # discord_user table
+    001_create_discord_user.down.sql  # rollback: drop discord_user
+    002_create_keypair.sql            # keypair table
+    002_create_keypair.down.sql       # rollback: drop keypair
 ```
 
 ---
@@ -45,25 +62,29 @@ database/
 | `index.js` | Bootstraps the discord.js `Client`, dynamically loads commands from `commands/` and event handlers from `events/`, then logs in. |
 | `deploy-commands.js` | Standalone CLI script — reads the same `commands/` directory and registers all slash commands with Discord via the REST API. Run separately before or after deployment. |
 | `logger.js` | Shared singleton logger (Winston). All modules import this directly. |
-| `databaseManagement.js` | Creates per-request `pg.Client` instances, exposes `executeQuery`, and provides the `connectionHandling` higher-order function that wraps service methods with connect/disconnect lifecycle. |
+| `databaseManagement.js` | Holds a `pg.Pool` singleton, exposes `executeQuery`, `pool`, `withClient`, and `withTransaction`. `withClient(fn)` acquires a pool client and releases it after `fn`. `withTransaction(fn)` additionally wraps `fn` in BEGIN/COMMIT with automatic ROLLBACK on error. |
 | `userService.js` | Singleton service wrapping CRUD operations on the `discord_user` table. All methods are auto-wrapped by `connectionHandling` at module load time. |
+| `keypairService.js` | Manages EC keypairs. `provisionUserKeypairs(userId)` idempotently upserts the user row, provisions a permanent default keypair, and rotates the daily keypair — all in a single transaction. Provides create/list/remove/lookup operations via `withClient`. |
+| `crypto.js` | Pure utility module: ECDH P-256 keypair generation, AES-256-GCM message encryption/decryption, private-key at-rest encryption via `KEY_ENCRYPTION_KEY`, and payload serialization. |
 
 ---
 
 # Entry Points
 
-- **`node index.js`** — starts the bot (also the Docker `CMD`).
+- **`node index.js`** — runs pending DB migrations then starts the bot (also the Docker `CMD`).
 - **`node deploy-commands.js`** — one-shot CLI to register/refresh slash commands with Discord. Must be run manually when commands are added or changed.
+- **`npm run migrate`** — apply all pending migrations.
+- **`npm run migrate:rollback [version]`** — roll back the most recent migration (or a specific version).
 
 ---
 
 # Data Layer
 
-- **Database**: PostgreSQL, deployed as a Docker service (`postgres:17.2`).
+- **Database**: PostgreSQL, deployed as a Docker service (`postgres:18.3`).
 - **Driver**: `pg` (node-postgres) — raw SQL, no ORM.
-- **Connection strategy**: A new `pg.Client` is created and destroyed per operation via the `connectionHandling` wrapper. No connection pooling.
-- **Schema**: `database/scripts/create/tables.sql` is mounted as a Docker init script (`docker-entrypoint-initdb.d`) and executed on container first-start. The file is currently empty — schema is not yet defined in source control.
-- **Migrations**: No migration framework is in use.
+- **Connection strategy**: A shared `pg.Pool` is used. `withClient(fn)` handles acquire/release; `withTransaction(fn)` additionally wraps in BEGIN/COMMIT/ROLLBACK.
+- **Schema**: Defined in `database/migrations/` as numbered `.sql` files (with paired `.down.sql` for rollback).
+- **Migrations**: Custom lightweight runner (`database/migrations/runner.js`). On startup it creates a `schema_migrations` table if absent, then applies each `.sql` file not yet recorded there, in sorted order, each in its own transaction. Supports rollback via `rollbackLast()` or `rollbackMigration(version)`.
 
 ---
 
@@ -71,7 +92,9 @@ database/
 
 ### Internal
 - All modules depend on `logger.js` for logging.
-- `userService.js` depends on `databaseManagement.js` for connection and query primitives.
+- `userService.js` and `keypairService.js` depend on `databaseManagement.js`.
+- `keypairService.js` depends on `utils/crypto.js` for keypair generation.
+- `commands/message/message.js` depends on `keypairService.js` and `utils/crypto.js`.
 - `index.js` dynamically imports everything under `commands/` and `events/` at startup.
 
 ### External
@@ -82,23 +105,31 @@ database/
 | `dotenv` | Environment variable loading |
 | `winston` | Structured logging |
 
+### Environment Variables
+| Variable | Description |
+|---|---|
+| `APP_TOKEN` | Discord bot token |
+| `APP_CLIENT_ID` | Discord application client ID |
+| `DB_HOST` | PostgreSQL host |
+| `DB_PORT` | PostgreSQL port |
+| `DB_NAME` | PostgreSQL database name |
+| `DB_USER` | PostgreSQL user |
+| `DB_PASSWORD` | PostgreSQL password |
+| `KEY_ENCRYPTION_KEY` | **64-character hex string (32 bytes)** — used to encrypt EC private keys at rest with AES-256-GCM. Generate with: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+
 ---
 
 # Architectural Patterns
 
 - **Event-driven**: The bot reacts to Discord gateway events. Command execution is driven by the `interactionCreate` event.
-- **Command pattern**: Each slash command is a self-contained module exposing `{ data, execute }`. Commands are dynamically discovered and registered in a `Collection` at startup.
+- **Command pattern**: Each subcommand is a self-contained module exporting `{ data: SlashCommandSubcommandBuilder, execute }`. Parent command files mount subcommands via `.addSubcommand(cmd.data)` and dispatch with a `switch` on `getSubcommand()`. Commands are dynamically discovered and registered in a `Collection` at startup.
 - **Decorator / Higher-order function**: `connectionHandling` automatically wraps all `UserService` prototype methods with DB connect/disconnect logic, keeping service methods free of connection boilerplate.
 - **Singleton services**: `userService` is exported as a pre-instantiated singleton.
+- **Lazy provisioning**: `keypairService.provisionUserKeypairs(userId)` is called at the start of every cryptographic command, idempotently provisioning the user's default and daily keypairs within a single transaction.
+- **ECDH hybrid encryption**: Messages are encrypted with AES-256-GCM using a key derived from an ECDH P-256 shared secret (HKDF-SHA256). Both sender and recipient independently derive the same secret from each other's public key, enabling either party to decrypt.
+- **Ephemeral replies**: Keypair management and message decryption replies are ephemeral; only the encrypted ciphertext output from `/message encrypt` is visible to the channel.
 
 ---
 
 # Technical Risks / Debt
-
-- **No connection pooling**: Each database operation opens and closes a fresh TCP connection. Under moderate load this will degrade performance and exhaust database connection limits. Should be replaced with `pg.Pool`.
-- **Empty schema file**: `tables.sql` is empty. The live schema is not tracked in source control, creating a risk of environment drift and making fresh deployments non-functional without manual intervention.
-- **No migration system**: Schema changes have no versioning or rollback mechanism. A tool like `node-postgres-migrate` or `Flyway` should be considered.
-- **Missing `interactionCreate` event handler**: The workspace only shows `events/ready.js`. Without an `interactionCreate` handler, slash commands are loaded into memory but can never be executed. This file needs to be created (or may exist but not be visible in the current workspace snapshot).
-- **No command subcommand routing**: Subcommands are explicitly skipped during command loading (`SlashCommandSubcommandBuilder` check) but there is no visible routing mechanism to delegate to them.
-- **Console-only logging**: Winston only writes to stdout. For production use, a file or remote transport (e.g., Datadog, Logtail) should be added.
-- **No error handling on startup**: Dynamic `require()` calls for commands and events have no try/catch; a broken module will crash the process on boot.
+- No known outstanding technical debt.

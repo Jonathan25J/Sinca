@@ -1,0 +1,4 @@
+CREATE TABLE discord_user (
+    id VARCHAR(20) PRIMARY KEY,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

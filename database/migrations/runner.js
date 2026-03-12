@@ -1,0 +1,131 @@
+const { Pool } = require('pg');
+const fs       = require('node:fs');
+const path     = require('node:path');
+const logger   = require('../../logger');
+require('dotenv').config();
+
+const MIGRATIONS_DIR = __dirname;
+
+function createDbPool() {
+    return new Pool({
+        user:     process.env.DB_USER,
+        host:     process.env.DB_HOST,
+        database: process.env.DB_NAME,
+        password: process.env.DB_PASSWORD,
+        port:     process.env.DB_PORT,
+    });
+}
+
+async function runMigrations() {
+    const pool   = createDbPool();
+    const client = await pool.connect();
+    try {
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS schema_migrations (
+                version    VARCHAR(255) PRIMARY KEY,
+                applied_at TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+            );
+        `);
+
+        const { rows: applied } = await client.query('SELECT version FROM schema_migrations ORDER BY version;');
+        const appliedVersions   = new Set(applied.map(r => r.version));
+
+        const files = fs.readdirSync(MIGRATIONS_DIR)
+            .filter(f => /^\d+.*\.sql$/.test(f) && !f.endsWith('.down.sql'))
+            .sort();
+
+        for (const file of files) {
+            const version = path.basename(file, '.sql');
+            if (appliedVersions.has(version)) {
+                logger.debug(`Migration ${version} already applied, skipping.`);
+                continue;
+            }
+
+            const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8');
+
+            await client.query('BEGIN');
+            try {
+                await client.query(sql);
+                await client.query('INSERT INTO schema_migrations (version) VALUES ($1);', [version]);
+                await client.query('COMMIT');
+                logger.info(`Migration ${version} applied successfully.`);
+            } catch (err) {
+                await client.query('ROLLBACK');
+                logger.error(`Migration ${version} failed, rolled back:`, err);
+                throw err;
+            }
+        }
+    } finally {
+        client.release();
+        await pool.end();
+    }
+}
+
+async function _applyRollback(client, version) {
+    const downFile = path.join(MIGRATIONS_DIR, `${version}.down.sql`);
+    if (!fs.existsSync(downFile)) {
+        throw new Error(`No rollback file (.down.sql) found for migration: ${version}`);
+    }
+    const sql = fs.readFileSync(downFile, 'utf8');
+
+    await client.query('BEGIN');
+    try {
+        await client.query(sql);
+        await client.query('DELETE FROM schema_migrations WHERE version = $1', [version]);
+        await client.query('COMMIT');
+        logger.info(`Migration ${version} rolled back successfully.`);
+    } catch (err) {
+        await client.query('ROLLBACK');
+        logger.error(`Rollback of ${version} failed:`, err);
+        throw err;
+    }
+}
+
+async function rollbackMigration(version) {
+    const pool   = createDbPool();
+    const client = await pool.connect();
+    try {
+        const { rows } = await client.query(
+            'SELECT version FROM schema_migrations WHERE version = $1',
+            [version],
+        );
+        if (!rows.length) throw new Error(`Migration ${version} has not been applied`);
+        await _applyRollback(client, version);
+    } finally {
+        client.release();
+        await pool.end();
+    }
+}
+
+async function rollbackLast() {
+    const pool   = createDbPool();
+    const client = await pool.connect();
+    try {
+        const { rows } = await client.query(
+            'SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1',
+        );
+        if (!rows.length) {
+            logger.info('No migrations to roll back.');
+            return;
+        }
+        await _applyRollback(client, rows[0].version);
+    } finally {
+        client.release();
+        await pool.end();
+    }
+}
+
+module.exports = { runMigrations, rollbackMigration, rollbackLast };
+
+if (require.main === module) {
+    const [,, command, version] = process.argv;
+    const task = command === 'rollback'
+        ? (version ? rollbackMigration(version) : rollbackLast())
+        : runMigrations();
+
+    task.catch(err => {
+        logger.error('Migration operation failed:', err);
+        process.exit(1);
+    });
+}
+
