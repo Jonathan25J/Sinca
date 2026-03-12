@@ -1,10 +1,7 @@
 const { connectionHandling, executeQuery } = require('../databaseManagement');
-const path = require('node:path');
-const logger = require(path.join(process.cwd(), 'logger'));
+const logger = require('../../../logger');
 
 class UserService {
-  constructor() {
-  }
 
   async createUser(client, userId) {
     const queryText = 'INSERT INTO discord_user (id) VALUES ($1) ON CONFLICT (id) DO NOTHING RETURNING *;';
