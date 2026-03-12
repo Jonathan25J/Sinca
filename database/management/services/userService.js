@@ -33,14 +33,6 @@ class UserService {
 
 }
 
-// Wrap the methods with connection handling
-Object.getOwnPropertyNames(UserService.prototype).forEach((methodName) => {
-  if (methodName !== 'constructor') {
-    const originalMethod = UserService.prototype[methodName];
-    UserService.prototype[methodName] = connectionHandling(originalMethod);
-  }
-});
-
 const userService = new UserService();
 
 module.exports = userService;
