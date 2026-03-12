@@ -26,14 +26,15 @@ commands/
   utility/                # Slash command modules (one file per command)
 events/
   ready.js                # Discord event handlers (one file per event)
+  interactionCreate.js    # Routes slash command interactions to their handler
 database/
   management/
-    databaseManagement.js # Low-level DB connection and query utilities
+    databaseManagement.js # pg.Pool singleton, executeQuery, and connectionHandling HOF
     services/
       userService.js      # Domain service for Discord user persistence
-  scripts/
-    create/
-      tables.sql          # SQL schema (run on container init via docker-entrypoint-initdb.d)
+  migrations/
+    runner.js             # Migration runner — applies pending .sql files in order
+    001_create_discord_user.sql  # Initial schema: discord_user table
 ```
 
 ---
@@ -45,15 +46,16 @@ database/
 | `index.js` | Bootstraps the discord.js `Client`, dynamically loads commands from `commands/` and event handlers from `events/`, then logs in. |
 | `deploy-commands.js` | Standalone CLI script — reads the same `commands/` directory and registers all slash commands with Discord via the REST API. Run separately before or after deployment. |
 | `logger.js` | Shared singleton logger (Winston). All modules import this directly. |
-| `databaseManagement.js` | Creates per-request `pg.Client` instances, exposes `executeQuery`, and provides the `connectionHandling` higher-order function that wraps service methods with connect/disconnect lifecycle. |
+| `databaseManagement.js` | Holds a `pg.Pool` singleton, exposes `executeQuery`, and provides the `connectionHandling` higher-order function that wraps service methods with pool acquire/release lifecycle. |
 | `userService.js` | Singleton service wrapping CRUD operations on the `discord_user` table. All methods are auto-wrapped by `connectionHandling` at module load time. |
 
 ---
 
 # Entry Points
 
-- **`node index.js`** — starts the bot (also the Docker `CMD`).
+- **`node index.js`** — runs pending DB migrations then starts the bot (also the Docker `CMD`).
 - **`node deploy-commands.js`** — one-shot CLI to register/refresh slash commands with Discord. Must be run manually when commands are added or changed.
+- **`node database/migrations/runner.js`** (or `npm run migrate`) — standalone CLI to apply pending migrations.
 
 ---
 
@@ -61,9 +63,9 @@ database/
 
 - **Database**: PostgreSQL, deployed as a Docker service (`postgres:17.2`).
 - **Driver**: `pg` (node-postgres) — raw SQL, no ORM.
-- **Connection strategy**: A new `pg.Client` is created and destroyed per operation via the `connectionHandling` wrapper. No connection pooling.
-- **Schema**: `database/scripts/create/tables.sql` is mounted as a Docker init script (`docker-entrypoint-initdb.d`) and executed on container first-start. The file is currently empty — schema is not yet defined in source control.
-- **Migrations**: No migration framework is in use.
+- **Connection strategy**: A shared `pg.Pool` is used; `connectionHandling` acquires a client from the pool and releases it after each operation.
+- **Schema**: Defined in `database/migrations/` as numbered `.sql` files.
+- **Migrations**: Custom lightweight runner (`database/migrations/runner.js`). On startup it creates a `schema_migrations` table if absent, then applies each `.sql` file not yet recorded there, in sorted order, each in its own transaction.
 
 ---
 
@@ -94,11 +96,5 @@ database/
 ---
 
 # Technical Risks / Debt
-
-- **No connection pooling**: Each database operation opens and closes a fresh TCP connection. Under moderate load this will degrade performance and exhaust database connection limits. Should be replaced with `pg.Pool`.
-- **Empty schema file**: `tables.sql` is empty. The live schema is not tracked in source control, creating a risk of environment drift and making fresh deployments non-functional without manual intervention.
-- **No migration system**: Schema changes have no versioning or rollback mechanism. A tool like `node-postgres-migrate` or `Flyway` should be considered.
-- **Missing `interactionCreate` event handler**: The workspace only shows `events/ready.js`. Without an `interactionCreate` handler, slash commands are loaded into memory but can never be executed. This file needs to be created (or may exist but not be visible in the current workspace snapshot).
-- **No command subcommand routing**: Subcommands are explicitly skipped during command loading (`SlashCommandSubcommandBuilder` check) but there is no visible routing mechanism to delegate to them.
 - **Console-only logging**: Winston only writes to stdout. For production use, a file or remote transport (e.g., Datadog, Logtail) should be added.
-- **No error handling on startup**: Dynamic `require()` calls for commands and events have no try/catch; a broken module will crash the process on boot.
+- **No migration rollback**: The custom migration runner applies migrations but has no down/rollback mechanism. Reverting a bad migration requires manual SQL.

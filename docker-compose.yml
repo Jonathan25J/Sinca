@@ -5,6 +5,9 @@ services:
       dockerfile: app.dockerfile
     env_file:
       - .env
+    depends_on:
+      database:
+        condition: service_healthy
   database:
     image: postgres:18.3
     environment:
@@ -14,5 +17,9 @@ services:
     ports:
       - 54827:5432
     volumes:
-      - ./database/data:/var/lib/postgresql/data
-      - ./database/scripts/create:/docker-entrypoint-initdb.d
+      - ./database/data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
