@@ -35,4 +35,28 @@ function connectionHandling(func) {
     };
 }
 
-module.exports = { connectionHandling, executeQuery };
+async function withClient(fn) {
+    const client = await pool.connect();
+    try {
+        return await fn(client);
+    } finally {
+        client.release();
+    }
+}
+
+async function withTransaction(fn) {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const result = await fn(client);
+        await client.query('COMMIT');
+        return result;
+    } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+    } finally {
+        client.release();
+    }
+}
+
+module.exports = { pool, connectionHandling, executeQuery, withClient, withTransaction };
