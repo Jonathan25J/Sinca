@@ -1,6 +1,7 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const keypairService = require('../../database/management/services/keypairService');
-const logger         = require('../../logger');
+const embedUtil = require('../../utils/embedBuilder');
+const logger = require('../../logger');
 
 module.exports = {
     data: new SlashCommandSubcommandBuilder()
@@ -16,23 +17,32 @@ module.exports = {
             await keypairService.provisionUserKeypairs(userId);
         } catch (err) {
             logger.error('provisionUserKeypairs failed:', err);
-            return interaction.editReply('Failed to initialize your keypairs. Please try again.');
+            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Failed to initialize your keypairs. Please try again.')] });
         }
 
         const keypairs = await keypairService.listKeypairs(userId);
 
         if (!keypairs.length) {
-            return interaction.editReply('You have no keypairs yet.');
+            return interaction.editReply({ embeds: [embedUtil.create().setDescription('You have no keypairs yet.')] });
         }
 
-        const lines = keypairs.map(kp => {
-            const tags = [kp.is_default && '(default)', kp.is_daily && '(daily)']
-                .filter(Boolean)
-                .join(' ');
-            return `• **${kp.name}** ${tags}\n  ID: \`${kp.id}\``;
+        const fields = keypairs.map(kp => {
+            let defaultKey = false;
+
+            if (kp.is_default || kp.is_daily)
+                defaultKey = true;
+
+            return {
+                name: `${kp.name}` + (defaultKey ? `  (default)` : ''),
+                value: `${kp.id}`,
+            };
         });
 
-        return interaction.editReply(lines.join('\n'));
+        return interaction.editReply({
+            embeds: [embedUtil.create()
+                .setTitle('Your Keypairs')
+                .addFields(fields)],
+        });
     },
 };
 

@@ -1,5 +1,6 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const keypairService = require('../../database/management/services/keypairService');
+const embedUtil      = require('../../utils/embedBuilder');
 const logger         = require('../../logger');
 
 module.exports = {
@@ -28,18 +29,18 @@ module.exports = {
             await keypairService.provisionUserKeypairs(userId);
         } catch (err) {
             logger.error('provisionUserKeypairs failed:', err);
-            return interaction.editReply('Failed to initialize your keypairs. Please try again.');
+            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Failed to initialize your keypairs. Please try again.')] });
         }
 
         if (!name && !id) {
-            return interaction.editReply('Provide either a **name** or an **ID** to remove.');
+            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Provide either a `name` or an `id` to remove.')] });
         }
         if (name && id) {
-            return interaction.editReply('Provide only one of **name** or **ID**, not both.');
+            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Provide only one of `name` or `id`, not both.')] });
         }
 
         const result = await keypairService.removeKeypair(userId, { name, id });
-        return interaction.editReply(result.success ? 'Keypair removed.' : result.reason);
+        return interaction.editReply({ embeds: [embedUtil.create().setDescription(result.success ? 'Keypair removed.' : result.reason)] });
     },
 };
 

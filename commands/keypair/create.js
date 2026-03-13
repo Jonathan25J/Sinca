@@ -1,5 +1,6 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const keypairService = require('../../database/management/services/keypairService');
+const embedUtil      = require('../../utils/embedBuilder');
 const logger         = require('../../logger');
 
 module.exports = {
@@ -24,21 +25,28 @@ module.exports = {
             await keypairService.provisionUserKeypairs(userId);
         } catch (err) {
             logger.error('provisionUserKeypairs failed:', err);
-            return interaction.editReply('Failed to initialize your keypairs. Please try again.');
+            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Failed to initialize your keypairs. Please try again.')] });
         }
 
         try {
             const id = await keypairService.createKeypair(userId, name);
-            return interaction.editReply(`Keypair **${name}** created.\nID: \`${id}\``);
+            return interaction.editReply({
+                embeds: [embedUtil.create()
+                    .setTitle('Keypair Created')
+                    .addFields(
+                        { name: 'Name', value: `\`${name}\``, inline: true },
+                        { name: 'ID',   value: `\`${id}\``,   inline: true },
+                    )],
+            });
         } catch (err) {
             if (err.code === '23505') {
-                return interaction.editReply(`You already have a keypair named **${name}**.`);
+                return interaction.editReply({ embeds: [embedUtil.create().setDescription(`You already have a keypair named \`${name}\`.`)] });
             }
             if (err.message.includes('reserved keypair name')) {
-                return interaction.editReply(err.message);
+                return interaction.editReply({ embeds: [embedUtil.create().setDescription(err.message)] });
             }
             logger.error('createKeypair failed:', err);
-            return interaction.editReply('Failed to create keypair.');
+            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Failed to create keypair.')] });
         }
     },
 };
