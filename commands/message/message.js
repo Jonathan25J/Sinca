@@ -7,7 +7,7 @@ module.exports = {
     data: new SlashCommandBuilder()
         .setName('message')
         .setDescription('Send and decrypt E2EE messages')
-        .setContexts(InteractionContextType.PrivateChannel)
+        .setContexts(InteractionContextType.PrivateChannel, InteractionContextType.Guild)
         .addSubcommand(encryptCommand.data)
         .addSubcommand(decryptCommand.data),
 

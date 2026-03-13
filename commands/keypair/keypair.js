@@ -7,7 +7,7 @@ module.exports = {
     data: new SlashCommandBuilder()
         .setName('keypair')
         .setDescription('Manage your encryption keypairs')
-        .setContexts(InteractionContextType.PrivateChannel)
+        .setContexts(InteractionContextType.PrivateChannel, InteractionContextType.Guild)
         .addSubcommand(createCommand.data)
         .addSubcommand(listCommand.data)
         .addSubcommand(removeCommand.data),
