@@ -88,7 +88,7 @@ module.exports = {
         const avatarURL = user.displayAvatarURL({ dynamic: true, size: 4096 });
         const embed = embedUtil.create()
             .setAuthor({ name: user.displayName ?? user.username, iconURL: avatarURL })
-            .setDescription(`\`\`\`json\n${payload}\n\`\`\``);
+            .setDescription(payload);
 
         if (isSelfEncrypt) {
             embed.setFooter({ text: 'One way encrypted.' });

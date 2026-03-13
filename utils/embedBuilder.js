@@ -1,7 +1,7 @@
 const { EmbedBuilder } = require('discord.js');
 
 /** Default colour applied to every embed the bot sends. */
-const DEFAULT_COLOR = 0x5865F2;
+const DEFAULT_COLOR = '#d82127';
 
 class EmbedBuilderFactory {
     /**

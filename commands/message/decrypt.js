@@ -60,7 +60,7 @@ module.exports = {
 
         try {
             const plaintext = cryptoUtil.decryptMessage(
-                { ct: parsed.ct, iv: parsed.iv, tag: parsed.tag },
+                parsed,
                 ownKp.private_key_enc,
                 otherKp.public_key,
             );
