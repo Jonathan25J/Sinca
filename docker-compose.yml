@@ -3,6 +3,8 @@ services:
     build:
       context: .
       dockerfile: app.dockerfile
+    depends_on:
+      - database  
     env_file:
       - .env
   database:
