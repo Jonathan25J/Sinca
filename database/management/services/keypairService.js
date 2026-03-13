@@ -1,6 +1,6 @@
 const { executeQuery, withClient, withTransaction } = require('../databaseManagement');
-const { generateKeypair } = require('../../../utils/crypto');
-const logger              = require('../../../logger');
+const cryptoUtil = require('../../../utils/crypto');
+const logger     = require('../../../logger');
 
 const RESERVED_NAMES = new Set(['default', 'daily']);
 
@@ -21,7 +21,7 @@ class KeypairService {
             [userId],
         );
         if (rows.length) return;
-        const kp = generateKeypair();
+        const kp = cryptoUtil.generateKeypair();
         await executeQuery(
             client,
             `INSERT INTO keypair (user_id, name, public_key, private_key_enc, is_default)
@@ -38,7 +38,7 @@ class KeypairService {
             [userId],
         );
         if (!rows.length) {
-            const kp = generateKeypair();
+            const kp = cryptoUtil.generateKeypair();
             await executeQuery(
                 client,
                 `INSERT INTO keypair (user_id, name, public_key, private_key_enc, is_daily)
@@ -51,7 +51,7 @@ class KeypairService {
         const [existing] = rows;
         const isStale = new Date(existing.created_at).toDateString() !== new Date().toDateString();
         if (isStale) {
-            const kp = generateKeypair();
+            const kp = cryptoUtil.generateKeypair();
             await executeQuery(
                 client,
                 `UPDATE keypair SET public_key = $1, private_key_enc = $2, created_at = NOW()
@@ -74,7 +74,7 @@ class KeypairService {
         if (RESERVED_NAMES.has(name.toLowerCase())) {
             throw new Error(`"${name}" is a reserved keypair name.`);
         }
-        const kp = generateKeypair();
+        const kp = cryptoUtil.generateKeypair();
         return withClient(async (client) => {
             const rows = await executeQuery(
                 client,
