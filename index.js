@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { Client, Collection, GatewayIntentBits, SlashCommandSubcommandBuilder, Partials } = require('discord.js');
 const logger = require('./logger');
-const { runMigrations } = require('./database/migrations/runner');
+const migrationRunner = require('./database/migrations/runner');
 require('dotenv').config();
 
 const client = new Client({
@@ -60,7 +60,7 @@ for (const file of eventFiles) {
 
 (async () => {
     try {
-        await runMigrations();
+        await migrationRunner.run();
     } catch (err) {
         logger.error('Database migration failed, aborting startup:', err);
         process.exit(1);
