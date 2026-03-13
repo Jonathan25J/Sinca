@@ -1,4 +1,4 @@
-const { SlashCommandBuilder, MessageFlags } = require('discord.js');
+const { SlashCommandBuilder, MessageFlags, InteractionContextType } = require('discord.js');
 const createCommand = require('./create');
 const listCommand   = require('./list');
 const removeCommand = require('./remove');
@@ -7,6 +7,7 @@ module.exports = {
     data: new SlashCommandBuilder()
         .setName('keypair')
         .setDescription('Manage your encryption keypairs')
+        .setContexts(InteractionContextType.PrivateChannel)
         .addSubcommand(createCommand.data)
         .addSubcommand(listCommand.data)
         .addSubcommand(removeCommand.data),
