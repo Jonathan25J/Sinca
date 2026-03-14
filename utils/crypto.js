@@ -159,7 +159,7 @@ class CryptoUtil {
         const pubDer  = Buffer.from(recipientPubKeyB64, 'base64');
 
         // shared — raw ECDH output: a point on the P-256 curve that only the
-        // two keypair holders can reproduce (without it being transmitted).
+        // two keypair holders can reproduce (without it being transmitted). Asymmetric.
         const shared = crypto.diffieHellman({
             privateKey: crypto.createPrivateKey({ key: privDer, format: 'der', type: 'pkcs8' }),
             publicKey:  crypto.createPublicKey({  key: pubDer,  format: 'der', type: 'spki'  }),
@@ -179,13 +179,13 @@ class CryptoUtil {
 
         // --- Step 1: wrap (encrypt) the session key with the ECDH-derived key ---
         const wrapIv     = crypto.randomBytes(12); // unique IV for this wrapping operation
-        const wrapCipher = crypto.createCipheriv('aes-256-gcm', keyWrapKey, wrapIv);
+        const wrapCipher = crypto.createCipheriv('aes-256-gcm', keyWrapKey, wrapIv); //symmetric
         const wrapCt     = Buffer.concat([wrapCipher.update(sessionKey), wrapCipher.final()]);
         const wrapTag    = wrapCipher.getAuthTag();
 
         // --- Step 2: encrypt the message with the session key ---
         const msgIv     = crypto.randomBytes(12); // unique IV for this message encryption
-        const msgCipher = crypto.createCipheriv('aes-256-gcm', sessionKey, msgIv);
+        const msgCipher = crypto.createCipheriv('aes-256-gcm', sessionKey, msgIv); //symmetric
         // ct — ciphertext of the actual message bytes
         const msgCt     = Buffer.concat([msgCipher.update(message, 'utf8'), msgCipher.final()]);
         const msgTag    = msgCipher.getAuthTag();

@@ -51,19 +51,7 @@ module.exports = {
         // Store channelId:messageId in the modal custom ID so the submit handler
         // can re-fetch the original message. Max modal custom ID length is 100
         // chars; channelId + messageId are both ≤ 20 digits, total ≤ 56 chars.
-        const modal = new ModalBuilder()
-            .setCustomId(`${MODAL_PREFIX}:${interaction.channelId}:${interaction.targetMessage.id}`)
-            .setTitle('Decrypt Message');
-
-        const keypairInput = new TextInputBuilder()
-            .setCustomId('keypair')
-            .setLabel('Your keypair name')
-            .setStyle(TextInputStyle.Short)
-            .setRequired(true)
-            .setPlaceholder('default');
-
-        modal.addComponents(new ActionRowBuilder().addComponents(keypairInput));
-        await interaction.showModal(modal);
+        await interaction.showModal(buildDecryptModal(interaction.channelId, interaction.targetMessage.id));
     },
 
     /**
@@ -78,19 +66,10 @@ module.exports = {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
         const userId      = interaction.user.id;
-        const keypairName = interaction.fields.getTextInputValue('keypair').trim();
+        const keypairName = interaction.fields.getTextInputValue('keypair').trim() || 'default';
 
-        // Re-fetch the original message to extract the encrypted payload.
-        let targetMessage;
-        try {
-            const channel = await interaction.client.channels.fetch(channelId);
-            targetMessage = await channel.messages.fetch(messageId);
-        } catch (err) {
-            logger.error('Failed to fetch message for context menu decrypt:', err);
-            return interaction.editReply({
-                embeds: [embedUtil.create().setDescription('Could not retrieve the original message. It may have been deleted.')],
-            });
-        }
+        const targetMessage = await fetchTargetMessage(interaction, channelId, messageId);
+        if (!targetMessage) return;
 
         const embed = targetMessage.embeds?.[0];
         if (!embed?.description) {
@@ -108,21 +87,8 @@ module.exports = {
             });
         }
 
-        try {
-            await keypairService.provisionUserKeypairs(userId);
-        } catch (err) {
-            logger.error('provisionUserKeypairs failed:', err);
-            return interaction.editReply({
-                embeds: [embedUtil.create().setDescription('Failed to initialize your keypairs.')],
-            });
-        }
-
-        const ownKp = await keypairService.getKeypairByName(userId, keypairName);
-        if (!ownKp) {
-            return interaction.editReply({
-                embeds: [embedUtil.create().setDescription(`You don't have a keypair named \`${keypairName}\`.`)],
-            });
-        }
+        const ownKp = await resolveOwnKeypair(interaction, userId, keypairName);
+        if (!ownKp) return;
 
         const isRecipient = parsed.r === ownKp.id;
         const isSender    = parsed.s === ownKp.id;
@@ -134,12 +100,8 @@ module.exports = {
         }
 
         const otherKpId = isRecipient ? parsed.s : parsed.r;
-        const otherKp   = await keypairService.getKeypairById(otherKpId);
-        if (!otherKp) {
-            return interaction.editReply({
-                embeds: [embedUtil.create().setDescription("The other party's keypair no longer exists.")],
-            });
-        }
+        const otherKp   = await resolveOtherKeypair(interaction, otherKpId);
+        if (!otherKp) return;
 
         try {
             const plaintext = cryptoUtil.decryptMessage(parsed, ownKp.private_key_enc, otherKp.public_key);
@@ -155,3 +117,58 @@ module.exports = {
         }
     },
 };
+
+function buildDecryptModal(channelId, messageId) {
+    const keypairInput = new TextInputBuilder()
+        .setCustomId('keypair')
+        .setLabel('Your keypair name (leave blank for default)')
+        .setStyle(TextInputStyle.Short)
+        .setRequired(false)
+        .setPlaceholder('default');
+
+    return new ModalBuilder()
+        .setCustomId(`${MODAL_PREFIX}:${channelId}:${messageId}`)
+        .setTitle('Decrypt Message')
+        .addComponents(new ActionRowBuilder().addComponents(keypairInput));
+}
+
+async function fetchTargetMessage(interaction, channelId, messageId) {
+    try {
+        const channel = await interaction.client.channels.fetch(channelId);
+        return await channel.messages.fetch(messageId);
+    } catch (err) {
+        logger.error('Failed to fetch message for context menu decrypt:', err);
+        await interaction.editReply({
+            embeds: [embedUtil.create().setDescription('Could not retrieve the original message. It may have been deleted.')],
+        });
+        return null;
+    }
+}
+
+async function resolveOwnKeypair(interaction, userId, keypairName) {
+    try {
+        await keypairService.provisionUserKeypairs(userId);
+    } catch (err) {
+        logger.error('provisionUserKeypairs failed:', err);
+        await interaction.editReply({ embeds: [embedUtil.create().setDescription('Failed to initialize your keypairs.')] });
+        return null;
+    }
+
+    const ownKp = await keypairService.getKeypairByName(userId, keypairName);
+    if (!ownKp) {
+        await interaction.editReply({
+            embeds: [embedUtil.create().setDescription(`You don't have a keypair named \`${keypairName}\`.`)],
+        });
+    }
+    return ownKp ?? null;
+}
+
+async function resolveOtherKeypair(interaction, otherKpId) {
+    const otherKp = await keypairService.getKeypairById(otherKpId);
+    if (!otherKp) {
+        await interaction.editReply({
+            embeds: [embedUtil.create().setDescription("The other party's keypair no longer exists.")],
+        });
+    }
+    return otherKp ?? null;
+}
