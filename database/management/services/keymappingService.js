@@ -28,14 +28,12 @@ class KeymappingService {
         );
     }
 
-    async removeKeymapping(userId, { name, id }) {
+    async removeKeymapping(userId, name) {
         return dbm.withClient(async (client) => {
             const rows = await dbm.executeQuery(
                 client,
-                id
-                    ? 'SELECT id FROM keymapping WHERE id = $1 AND user_id = $2'
-                    : 'SELECT id FROM keymapping WHERE name = $1 AND user_id = $2',
-                id ? [id, userId] : [name, userId],
+                'SELECT id FROM keymapping WHERE name = $1 AND user_id = $2',
+                [name, userId],
             );
             if (!rows.length) return { success: false, reason: 'Keymapping not found.' };
             await dbm.executeQuery(client, 'DELETE FROM keymapping WHERE id = $1', [rows[0].id]);
