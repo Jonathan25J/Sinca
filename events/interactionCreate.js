@@ -1,11 +1,30 @@
 const { Events, MessageFlags } = require('discord.js');
-const path = require('node:path');
 const logger = require('../logger');
+
+const decryptContext = require('../commands/message/decryptContext');
+
+/** Custom ID prefix used by the context menu decrypt modal. */
+const DECRYPT_MODAL_PREFIX = 'sinca-decrypt';
 
 module.exports = {
 	name: Events.InteractionCreate,
 	async execute(interaction) {
-		if (!interaction.isChatInputCommand()) return;
+
+        // ── Modal submits ────────────────────────────────────────────────────
+        if (interaction.isModalSubmit()) {
+            if (interaction.customId.startsWith(DECRYPT_MODAL_PREFIX + ':')) {
+                const [, channelId, messageId] = interaction.customId.split(':');
+                try {
+                    await decryptContext.handleModal(interaction, [channelId, messageId]);
+                } catch (err) {
+                    logger.error('Error in decrypt modal handler:', err);
+                }
+            }
+            return;
+        }
+
+        // ── Slash commands & message context menu commands ───────────────────
+		if (!interaction.isChatInputCommand() && !interaction.isMessageContextMenuCommand()) return;
 
 		const command = interaction.client.commands.get(interaction.commandName);
 

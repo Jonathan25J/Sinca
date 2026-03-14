@@ -24,6 +24,7 @@ deploy-commands.js        # CLI utility — registers slash commands with the Di
 logger.js                 # Shared Winston logger instance
 utils/
   crypto.js             # ECDH key generation, AES-256-GCM encrypt/decrypt, payload serialization
+  embedBuilder.js       # EmbedBuilderFactory singleton — pre-colors every embed
 commands/
   utility/              # Slash command modules (one file per command)
   keypair/
@@ -33,24 +34,34 @@ commands/
     remove.js           # /keypair remove  — { data, execute }
   message/
     message.js          # /message parent — mounts subcommands, dispatches via switch
-    send.js             # /message send    — { data, execute }
     encrypt.js          # /message encrypt — { data, execute }
     decrypt.js          # /message decrypt — { data, execute }
+    decryptContext.js   # "Decrypt Message" context menu — { data, execute, handleModal }
+  keymapping/
+    keymapping.js       # /keymapping parent — mounts subcommands, dispatches via switch
+    create.js           # /keymapping create  — { data, execute }
+    list.js             # /keymapping list    — { data, execute }
+    remove.js           # /keymapping remove  — { data, execute }
 events/
   ready.js              # Discord event handlers (one file per event)
-  interactionCreate.js  # Routes slash command interactions to their handler
+  interactionCreate.js  # Routes slash command interactions to their handler; routes decrypt modals
 database/
   management/
-    databaseManagement.js # pg.Pool singleton, executeQuery, connectionHandling HOF
+    databaseManagement.js # pg.Pool singleton, executeQuery, withClient, withTransaction HOFs
     services/
-      userService.js    # Domain service for discord_user CRUD
-      keypairService.js # Domain service for keypair CRUD, default/daily provisioning
+      userService.js      # Domain service for discord_user CRUD
+      keypairService.js   # Domain service for keypair CRUD, default/daily provisioning
+      keymappingService.js # Domain service for keymapping CRUD (user-defined name→keypair-ID aliases)
   migrations/
-    runner.js                    # Migration runner — applies pending .sql files in order
-    001_create_discord_user.sql       # discord_user table
-    001_create_discord_user.down.sql  # rollback: drop discord_user
-    002_create_keypair.sql            # keypair table
-    002_create_keypair.down.sql       # rollback: drop keypair
+    runner.js                              # Migration runner — applies pending SQL files in order
+    up/
+      001_create_discord_user.sql          # discord_user table
+      002_create_keypair.sql               # keypair table
+      003_create_keymapping.sql            # keymapping table
+    down/
+      001_create_discord_user.down.sql     # rollback: drop discord_user
+      002_create_keypair.down.sql          # rollback: drop keypair
+      003_create_keymapping.down.sql       # rollback: drop keymapping
 ```
 
 ---
@@ -62,11 +73,11 @@ database/
 | `index.js` | Bootstraps the discord.js `Client`, dynamically loads commands from `commands/` and event handlers from `events/`, then logs in. |
 | `deploy-commands.js` | Standalone CLI script — reads the same `commands/` directory and registers all slash commands with Discord via the REST API. Run separately before or after deployment. |
 | `logger.js` | Shared singleton logger (Winston). All modules import this directly. |
-| `databaseManagement.js` | Holds a `pg.Pool` singleton, exposes `executeQuery`, `pool`, `withClient`, and `withTransaction`. `withClient(fn)` acquires a pool client and releases it after `fn`. `withTransaction(fn)` additionally wraps `fn` in BEGIN/COMMIT with automatic ROLLBACK on error. |
-| `userService.js` | Singleton service wrapping CRUD operations on the `discord_user` table. All methods are auto-wrapped by `connectionHandling` at module load time. |
+| `databaseManagement.js` | Holds a `pg.Pool` singleton, exposes `executeQuery`, `pool`, `withClient`, and `withTransaction`. `withClient(fn)` acquires a pool client, passes it to `fn`, then releases it in `finally`. `withTransaction(fn)` additionally wraps `fn` in BEGIN/COMMIT with automatic ROLLBACK on error. |
+| `userService.js` | Singleton service wrapping CRUD operations on the `discord_user` table. Methods accept a `client` as first argument. |
 | `keypairService.js` | Manages EC keypairs. `provisionUserKeypairs(userId)` idempotently upserts the user row, provisions a permanent default keypair, and rotates the daily keypair — all in a single transaction. Provides create/list/remove/lookup operations via `withClient`. |
-| `crypto.js` | Pure utility module: ECDH P-256 keypair generation, AES-256-GCM message encryption/decryption, private-key at-rest encryption via `KEY_ENCRYPTION_KEY`, and payload serialization. |
-
+| `keymappingService.js` | Manages user-defined keymappings (name → recipient keypair UUID). Provides create/list/remove/lookup operations via `withClient`. |
+| `crypto.js` | Pure utility module: ECDH P-256 keypair generation, ECIES hybrid message encryption (ephemeral keypair + dual wrapped session key for sender and recipient, providing forward secrecy), AES-256-GCM with AAD (ephemeral public key bound to all GCM operations), sensitive buffer zeroing, private-key at-rest encryption via `KEY_ENCRYPTION_KEY`, and payload serialization (v3).
 ---
 
 # Entry Points
@@ -83,8 +94,8 @@ database/
 - **Database**: PostgreSQL, deployed as a Docker service (`postgres:18.3`).
 - **Driver**: `pg` (node-postgres) — raw SQL, no ORM.
 - **Connection strategy**: A shared `pg.Pool` is used. `withClient(fn)` handles acquire/release; `withTransaction(fn)` additionally wraps in BEGIN/COMMIT/ROLLBACK.
-- **Schema**: Defined in `database/migrations/` as numbered `.sql` files (with paired `.down.sql` for rollback).
-- **Migrations**: Custom lightweight runner (`database/migrations/runner.js`). On startup it creates a `schema_migrations` table if absent, then applies each `.sql` file not yet recorded there, in sorted order, each in its own transaction. Supports rollback via `rollbackLast()` or `rollbackMigration(version)`.
+- **Schema**: Defined in `database/migrations/up/` as numbered `.sql` files, with paired `.down.sql` files in `database/migrations/down/` for rollback.
+- **Migrations**: Custom lightweight runner (`database/migrations/runner.js`). On startup it creates a `schema_migrations` table if absent, then applies each `.sql` file in `up/` not yet recorded there, in sorted order, each in its own transaction. Supports rollback via `rollbackLast()` or `rollbackMigration(version)`.
 
 ---
 
@@ -92,9 +103,10 @@ database/
 
 ### Internal
 - All modules depend on `logger.js` for logging.
-- `userService.js` and `keypairService.js` depend on `databaseManagement.js`.
+- `userService.js`, `keypairService.js`, and `keymappingService.js` depend on `databaseManagement.js`.
 - `keypairService.js` depends on `utils/crypto.js` for keypair generation.
-- `commands/message/message.js` depends on `keypairService.js` and `utils/crypto.js`.
+- `commands/message/encrypt.js` depends on `keypairService.js`, `keymappingService.js`, and `utils/crypto.js`.
+- `commands/message/decrypt.js` and `commands/message/decryptContext.js` depend on `keypairService.js` and `utils/crypto.js`.
 - `index.js` dynamically imports everything under `commands/` and `events/` at startup.
 
 ### External
@@ -126,7 +138,6 @@ database/
 - **Decorator / Higher-order function**: `connectionHandling` automatically wraps all `UserService` prototype methods with DB connect/disconnect logic, keeping service methods free of connection boilerplate.
 - **Singleton services**: `userService` is exported as a pre-instantiated singleton.
 - **Lazy provisioning**: `keypairService.provisionUserKeypairs(userId)` is called at the start of every cryptographic command, idempotently provisioning the user's default and daily keypairs within a single transaction.
-- **ECDH hybrid encryption**: Messages are encrypted with AES-256-GCM using a key derived from an ECDH P-256 shared secret (HKDF-SHA256). Both sender and recipient independently derive the same secret from each other's public key, enabling either party to decrypt.
 - **Ephemeral replies**: Keypair management and message decryption replies are ephemeral; only the encrypted ciphertext output from `/message encrypt` is visible to the channel.
 
 ---
