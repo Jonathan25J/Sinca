@@ -1,5 +1,10 @@
 # Code Quality Rules
 
+## Consistency
+- **Look at related code before making changes**: Before implementing anything, read the files that use or are used by the area being changed. Understand how similar things are done in the codebase and follow the same patterns.
+- If a method signature changes, find every call site before writing any code and update them all in the same pass
+- If you find yourself inventing a new pattern, ask: "Is there already a convention for this in the project?" — if yes, follow it
+
 ## Core Principles
 
 - **Simplicity First**: Make every change as simple as possible. Impact minimal code.

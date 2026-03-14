@@ -12,6 +12,12 @@
 - Ruthlessly iterate on these lessons until mistake rate drops
 - Review lessons at session start for the relevant project
 
+## Before Making Changes
+- **Understand the full task before writing any code**: Trace through all related code paths — commands, utilities, services, and the data flow between them — to understand the complete scope of the change. Never assume a single file is self-contained.
+- Read every file that interacts with the area being changed before touching it
+- Consider side effects on callers, downstream consumers, and data contracts (e.g. payload shapes, function signatures)
+- If a change touches a shared utility (e.g. `crypto.js`), identify all call sites and verify they are updated consistently
+
 ## Preserving Existing Functionality
 - **Never remove or change existing functionality without explicit user approval**
 - If a new feature requires changing how an existing feature works, **ask first** before implementing
@@ -22,8 +28,8 @@
 Update the following files after making any changes:
 - `.agents/context/architecture.md`
 
-When updating `architecture.md`:
+When updating any file in `.agents/`:
 - **Read first, then update**: Always read the full current content before making any edits
-- **Update in place, don't append**: Modify existing sections where the information already lives. Do not add new top-level sections for things already covered in Core Components, Data Layer, or Architectural Patterns
+- **Update in place, don't append**: Modify existing sections where the information already lives. Do not add new top-level sections for topics already covered elsewhere in the file
 - **Headers must match what exists**: Only add a new section if the topic has no natural home in any existing section
-- **Only document what is in the repo**: Never add architecture notes for features that have not been implemented yet
+- **Only document what is in the repo**: Never add documentation for features that have not yet been implemented
