@@ -39,8 +39,9 @@ module.exports = {
         }
 
         // Validate the payload is parseable before asking for a keypair name.
+        // Strip any leading user mention (added by /message encrypt's `user` option).
         try {
-            cryptoUtil.deserializePayload(embed.description.trim());
+            cryptoUtil.deserializePayload(extractPayload(embed.description));
         } catch {
             return interaction.reply({
                 embeds: [embedUtil.create().setDescription('This message does not contain a valid Sinca encrypted payload.')],
@@ -80,7 +81,7 @@ module.exports = {
 
         let parsed;
         try {
-            parsed = cryptoUtil.deserializePayload(embed.description.trim());
+            parsed = cryptoUtil.deserializePayload(extractPayload(embed.description));
         } catch {
             return interaction.editReply({
                 embeds: [embedUtil.create().setDescription('Invalid encrypted message format.')],
@@ -104,7 +105,7 @@ module.exports = {
         if (!otherKp) return;
 
         try {
-            const plaintext = cryptoUtil.decryptMessage(parsed, ownKp.private_key_enc, otherKp.public_key);
+            const plaintext = cryptoUtil.decryptMessage(parsed, ownKp.private_key_enc, !isRecipient);
             return interaction.editReply({
                 embeds: [embedUtil.create().setTitle('Decrypted Message').setDescription(plaintext)],
             });
@@ -171,4 +172,15 @@ async function resolveOtherKeypair(interaction, otherKpId) {
         });
     }
     return otherKp ?? null;
+}
+
+/**
+ * Extract the base64 payload from an embed description.
+ * /message encrypt optionally prepends a user mention followed by '\n\n' before
+ * the payload. This function strips that prefix so the payload can be parsed.
+ */
+function extractPayload(description) {
+    const trimmed = description.trim();
+    const sepIdx  = trimmed.indexOf('\n\n');
+    return sepIdx !== -1 ? trimmed.slice(sepIdx + 2).trim() : trimmed;
 }

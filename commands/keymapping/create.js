@@ -55,8 +55,8 @@ module.exports = {
                 embeds: [embedUtil.create()
                     .setTitle('Keymapping Created')
                     .addFields(
-                        { name: 'Name',       value: `\`${name}\``,      inline: true },
-                        { name: 'Keypair ID', value: `\`${keypairId}\``, inline: true },
+                        { name: 'Name',       value: `${name}`,      inline: true },
+                        { name: 'Keypair ID', value: `${keypairId}`, inline: true },
                     )],
             });
         } catch (err) {

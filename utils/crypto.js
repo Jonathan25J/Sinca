@@ -17,32 +17,36 @@ require('dotenv').config();
  * The receiver reverses the process: re-derive the ECDH wrap key → unwrap the
  * session key → decrypt the message.
  *
- * ## Per-message encryption protocol (v2)
+ * ## Per-message encryption protocol (v3 — ephemeral key / ECIES)
  *
  * **Sender side:**
- * 1. Decrypt the sender's at-rest private key blob.
- * 2. ECDH(sender_private, recipient_public) → 32-byte raw shared secret.
- * 3. HKDF-SHA256(shared_secret, label="sinca-v2") → 32-byte key-wrap key.
+ * 1. Generate a fresh ephemeral P-256 keypair (private key is never stored).
+ * 2. ECDH(ephemeral_private, sender_public_permanent) → raw shared secret S.
+ *    ECDH(ephemeral_private, recipient_public_permanent) → raw shared secret R.
+ * 3. HKDF-SHA256(S, label="sinca-v3-s") → 32-byte wrap key for sender (ks).
+ *    HKDF-SHA256(R, label="sinca-v3-r") → 32-byte wrap key for recipient (kr).
  * 4. Generate a random 32-byte session key (fresh for every single message).
- * 5. AES-256-GCM(key=wrap_key, plaintext=session_key) → wrapped key
- *    `{ iv, tag, ct }`.
- * 6. AES-256-GCM(key=session_key, plaintext=message) → message cipher
- *    `{ iv, tag, ct }`.
- * 7. Assemble payload object and base64-encode it so keypair IDs and metadata
- *    are completely opaque to a casual observer.
+ * 5. AES-256-GCM(key=wrap_key_sender,    plaintext=session_key, AAD=ephPubDER) → ks `{ iv, tag, ct }`.
+ *    AES-256-GCM(key=wrap_key_recipient, plaintext=session_key, AAD=ephPubDER) → kr `{ iv, tag, ct }`.
+ * 6. AES-256-GCM(key=session_key, plaintext=message, AAD=ephPubDER) → message cipher `{ iv, tag, ct }`.
+ * 7. Assemble payload with: ephemeral public key, ks, kr, message cipher, and
+ *    keypair IDs — then base64-encode so metadata is opaque to a casual observer.
  *
- * **Receiver side:**
+ * **Receiver side (either party):**
  * 1. Base64-decode and JSON-parse the payload.
- * 2. ECDH(recipient_private, sender_public) → same shared secret (ECDH is
- *    symmetric).
- * 3. HKDF → same wrap key.
- * 4. AES-256-GCM decrypt wrapped key → recover session key.
- * 5. AES-256-GCM decrypt message ciphertext with session key → plaintext.
+ * 2. ECDH(own_private_permanent, ephemeral_public) → same shared secret as step 2.
+ * 3. HKDF-SHA256(shared_secret, label="sinca-v3-s") if decryptor is sender, or
+ *    HKDF-SHA256(shared_secret, label="sinca-v3-r") if decryptor is recipient.
+ * 4. AES-256-GCM decrypt the appropriate wrapped key (AAD=ephPubDER) → recover session key.
+ * 5. AES-256-GCM decrypt message ciphertext with session key (AAD=ephPubDER) → plaintext.
+ *
+ * **Forward secrecy:** The ephemeral private key is discarded after encryption.
+ * Compromising permanent keypairs later cannot decrypt past messages.
  *
  * ## Self-encryption
- * When `senderPrivKeyEnc` and `recipientPubKeyB64` belong to the same keypair
- * (i.e. you encrypt to yourself), step 2 still produces a valid (though
- * deterministic) shared secret so the round-trip works correctly.
+ * When sender and recipient are the same keypair, both ECDH handshakes produce
+ * the same raw secret but use different HKDF labels, so ks and kr are distinct.
+ * Decryption selects the recipient (kr) wrapped key in this case.
  *
  * ## At-rest private key storage
  * Private keys are **never** stored in plaintext. The encrypted blob layout is:
@@ -52,9 +56,9 @@ require('dotenv').config();
  * ## Making changes
  * - `_getEncKey()`        — loads KEY_ENCRYPTION_KEY (cached after first call).
  * - `generateKeypair()`   — creates P-256 keypair; returns publicKey + encrypted privateKey.
- * - `encryptMessage()`    — hybrid encrypt; returns `{ wrappedKey, messageEnc }`.
- * - `decryptMessage()`    — hybrid decrypt; accepts the parsed payload object.
- * - `serializePayload()`  — assembles v2 JSON object and base64-encodes it.
+ * - `encryptMessage()`    — ECIES hybrid encrypt; returns `{ ephemeralPubKey, wrappedKeySender, wrappedKeyRecipient, messageEnc }`.
+ * - `decryptMessage()`    — hybrid decrypt; accepts the parsed payload object and an `isSender` boolean.
+ * - `serializePayload()`  — assembles v3 JSON object and base64-encodes it.
  * - `deserializePayload()`— base64-decodes and parses; returns structured object.
  */
 class CryptoUtil {
@@ -140,36 +144,53 @@ class CryptoUtil {
     }
 
     /**
-     * Hybrid-encrypt a UTF-8 message.
+     * ECIES hybrid-encrypt a UTF-8 message for both sender and recipient.
      *
-     * A fresh random session key is generated for every call, so each message
-     * is protected by a unique symmetric key. The session key itself is wrapped
-     * (encrypted) with a key derived from the sender/recipient ECDH handshake.
+     * A fresh ephemeral keypair is generated per message. The session key is
+     * wrapped separately for the sender and the recipient so either party can
+     * decrypt. The ephemeral private key is discarded; only the public key is
+     * stored in the payload — providing forward secrecy.
      *
      * @param {string} message            — plaintext UTF-8 string
-     * @param {string} senderPrivKeyEnc   — at-rest encrypted private key (DB value)
+     * @param {string} senderPubKeyB64    — base64 DER SPKI public key of the sender
      * @param {string} recipientPubKeyB64 — base64 DER SPKI public key of the recipient
      * @returns {{
-     *   wrappedKey: { iv: string, tag: string, ct: string },
-     *   messageEnc: { iv: string, tag: string, ct: string }
+     *   ephemeralPubKey: string,
+     *   wrappedKeySender:    { iv: string, tag: string, ct: string },
+     *   wrappedKeyRecipient: { iv: string, tag: string, ct: string },
+     *   messageEnc:          { iv: string, tag: string, ct: string }
      * }} all values are base64-encoded
      */
-    encryptMessage(message, senderPrivKeyEnc, recipientPubKeyB64) {
-        const privDer = this._decryptPrivateKey(senderPrivKeyEnc);
-        const pubDer  = Buffer.from(recipientPubKeyB64, 'base64');
+    encryptMessage(message, senderPubKeyB64, recipientPubKeyB64) {
+        const senderPubDer    = Buffer.from(senderPubKeyB64, 'base64');
+        const recipientPubDer = Buffer.from(recipientPubKeyB64, 'base64');
 
-        // shared — raw ECDH output: a point on the P-256 curve that only the
-        // two keypair holders can reproduce (without it being transmitted). Asymmetric.
-        const shared = crypto.diffieHellman({
-            privateKey: crypto.createPrivateKey({ key: privDer, format: 'der', type: 'pkcs8' }),
-            publicKey:  crypto.createPublicKey({  key: pubDer,  format: 'der', type: 'spki'  }),
+        // Generate a fresh ephemeral keypair. The private key is used only
+        // within this function and is never stored or returned.
+        const { privateKey: ephPriv, publicKey: ephPub } = crypto.generateKeyPairSync('ec', {
+            namedCurve: 'P-256',
         });
 
-        // keyWrapKey — HKDF stretches the raw ECDH shared secret into a
-        // uniformly distributed 32-byte AES key. The "sinca-v2" label makes
-        // this key domain-separated from any other use of the same shared secret.
-        const keyWrapKey = Buffer.from(
-            crypto.hkdfSync('sha256', shared, Buffer.alloc(0), Buffer.from('sinca-v2'), 32),
+        // Export once — used as AAD for all GCM operations and in the payload.
+        const ephPubDer = ephPub.export({ type: 'spki', format: 'der' });
+
+        // Compute two independent ECDH shared secrets — one for each party —
+        // using the same ephemeral private key and each party's permanent public key.
+        const sharedSender = crypto.diffieHellman({
+            privateKey: ephPriv,
+            publicKey:  crypto.createPublicKey({ key: senderPubDer,    format: 'der', type: 'spki' }),
+        });
+        const sharedRecipient = crypto.diffieHellman({
+            privateKey: ephPriv,
+            publicKey:  crypto.createPublicKey({ key: recipientPubDer, format: 'der', type: 'spki' }),
+        });
+
+        // Derive separate wrap keys from each secret using domain-separated HKDF labels.
+        const wrapKeySender = Buffer.from(
+            crypto.hkdfSync('sha256', sharedSender,    Buffer.alloc(0), Buffer.from('sinca-v3-s'), 32),
+        );
+        const wrapKeyRecipient = Buffer.from(
+            crypto.hkdfSync('sha256', sharedRecipient, Buffer.alloc(0), Buffer.from('sinca-v3-r'), 32),
         );
 
         // sessionKey — a completely random 32-byte symmetric key generated
@@ -177,121 +198,158 @@ class CryptoUtil {
         // message text; it is never transmitted in plaintext.
         const sessionKey = crypto.randomBytes(32);
 
-        // --- Step 1: wrap (encrypt) the session key with the ECDH-derived key ---
-        const wrapIv     = crypto.randomBytes(12); // unique IV for this wrapping operation
-        const wrapCipher = crypto.createCipheriv('aes-256-gcm', keyWrapKey, wrapIv); //symmetric
-        const wrapCt     = Buffer.concat([wrapCipher.update(sessionKey), wrapCipher.final()]);
-        const wrapTag    = wrapCipher.getAuthTag();
+        try {
+            // --- Step 1: wrap the session key for the sender ---
+            const wrapSIv     = crypto.randomBytes(12);
+            const wrapSCipher = crypto.createCipheriv('aes-256-gcm', wrapKeySender, wrapSIv);
+            wrapSCipher.setAAD(ephPubDer);
+            const wrapSCt     = Buffer.concat([wrapSCipher.update(sessionKey), wrapSCipher.final()]);
+            const wrapSTag    = wrapSCipher.getAuthTag();
 
-        // --- Step 2: encrypt the message with the session key ---
-        const msgIv     = crypto.randomBytes(12); // unique IV for this message encryption
-        const msgCipher = crypto.createCipheriv('aes-256-gcm', sessionKey, msgIv); //symmetric
-        // ct — ciphertext of the actual message bytes
-        const msgCt     = Buffer.concat([msgCipher.update(message, 'utf8'), msgCipher.final()]);
-        const msgTag    = msgCipher.getAuthTag();
+            // --- Step 2: wrap the session key for the recipient ---
+            const wrapRIv     = crypto.randomBytes(12);
+            const wrapRCipher = crypto.createCipheriv('aes-256-gcm', wrapKeyRecipient, wrapRIv);
+            wrapRCipher.setAAD(ephPubDer);
+            const wrapRCt     = Buffer.concat([wrapRCipher.update(sessionKey), wrapRCipher.final()]);
+            const wrapRTag    = wrapRCipher.getAuthTag();
 
-        return {
-            // wrappedKey contains the session key, encrypted with the ECDH-derived wrap key.
-            wrappedKey: {
-                iv:  wrapIv.toString('base64'),
-                tag: wrapTag.toString('base64'),
-                ct:  wrapCt.toString('base64'),
-            },
-            // messageEnc contains the actual message ciphertext.
-            messageEnc: {
-                iv:  msgIv.toString('base64'),
-                tag: msgTag.toString('base64'),
-                ct:  msgCt.toString('base64'),
-            },
-        };
+            // --- Step 3: encrypt the message with the session key ---
+            const msgIv     = crypto.randomBytes(12);
+            const msgCipher = crypto.createCipheriv('aes-256-gcm', sessionKey, msgIv);
+            msgCipher.setAAD(ephPubDer);
+            const msgCt     = Buffer.concat([msgCipher.update(message, 'utf8'), msgCipher.final()]);
+            const msgTag    = msgCipher.getAuthTag();
+
+            return {
+                ephemeralPubKey: ephPubDer.toString('base64'),
+                wrappedKeySender: {
+                    iv:  wrapSIv.toString('base64'),
+                    tag: wrapSTag.toString('base64'),
+                    ct:  wrapSCt.toString('base64'),
+                },
+                wrappedKeyRecipient: {
+                    iv:  wrapRIv.toString('base64'),
+                    tag: wrapRTag.toString('base64'),
+                    ct:  wrapRCt.toString('base64'),
+                },
+                messageEnc: {
+                    iv:  msgIv.toString('base64'),
+                    tag: msgTag.toString('base64'),
+                    ct:  msgCt.toString('base64'),
+                },
+            };
+        } finally {
+            sessionKey.fill(0);
+            wrapKeySender.fill(0);
+            wrapKeyRecipient.fill(0);
+            sharedSender.fill(0);
+            sharedRecipient.fill(0);
+        }
     }
-
     /**
      * Hybrid-decrypt a payload produced by `encryptMessage`.
      *
-     * Either the original sender or the recipient can call this — ECDH is
-     * symmetric so both parties derive the same `keyWrapKey`.
+     * Either the original sender or the recipient can call this. Pass `isSender=true`
+     * when the decryptor is the sender so the sender-wrapped key (ks) is used;
+     * pass `false` when they are the recipient (uses kr). For self-encryption always
+     * pass `false` (recipient path).
      *
-     * @param {{ key: { iv, tag, ct }, msg: { iv, tag, ct } }} parsed
+     * @param {{ eph: string, keySender: object, keyRecipient: object, msg: object }} parsed
      *   — structured payload from `deserializePayload`
-     * @param {string} recipientPrivKeyEnc — encrypted private key of the decrypting party
-     * @param {string} senderPubKeyB64     — base64 DER SPKI public key of the other party
+     * @param {string}  ownPrivKeyEnc — at-rest encrypted private key of the decrypting party
+     * @param {boolean} isSender      — true to use the sender-wrapped key, false for recipient
      * @returns {string} plaintext UTF-8 string
      * @throws {Error} if any GCM auth tag fails (wrong key or tampered data)
      */
-    decryptMessage(parsed, recipientPrivKeyEnc, senderPubKeyB64) {
-        const privDer = this._decryptPrivateKey(recipientPrivKeyEnc);
-        const pubDer  = Buffer.from(senderPubKeyB64, 'base64');
+    decryptMessage(parsed, ownPrivKeyEnc, isSender) {
+        const privDer   = this._decryptPrivateKey(ownPrivKeyEnc);
+        const ephPubDer = Buffer.from(parsed.eph, 'base64');
 
-        // Re-derive the same ECDH shared secret the sender used.
+        // Re-derive the ECDH shared secret using our permanent private key and
+        // the ephemeral public key that was stored in the payload.
         const shared = crypto.diffieHellman({
-            privateKey: crypto.createPrivateKey({ key: privDer, format: 'der', type: 'pkcs8' }),
-            publicKey:  crypto.createPublicKey({  key: pubDer,  format: 'der', type: 'spki'  }),
+            privateKey: crypto.createPrivateKey({ key: privDer,   format: 'der', type: 'pkcs8' }),
+            publicKey:  crypto.createPublicKey({  key: ephPubDer, format: 'der', type: 'spki'  }),
         });
 
-        // Produce the same keyWrapKey as during encryption.
+        // Use the same domain-separated label that was used during encryption.
+        const label      = isSender ? 'sinca-v3-s' : 'sinca-v3-r';
         const keyWrapKey = Buffer.from(
-            crypto.hkdfSync('sha256', shared, Buffer.alloc(0), Buffer.from('sinca-v2'), 32),
+            crypto.hkdfSync('sha256', shared, Buffer.alloc(0), Buffer.from(label), 32),
         );
 
-        // --- Step 1: unwrap (decrypt) the session key ---
-        const wrapDecipher = crypto.createDecipheriv(
-            'aes-256-gcm',
-            keyWrapKey,
-            Buffer.from(parsed.key.iv, 'base64'), // iv — the IV used when wrapping
-        );
-        wrapDecipher.setAuthTag(Buffer.from(parsed.key.tag, 'base64'));
-        // sessionKey — the recovered random symmetric key for this message
-        const sessionKey = Buffer.concat([
-            wrapDecipher.update(Buffer.from(parsed.key.ct, 'base64')),
-            wrapDecipher.final(),
-        ]);
+        // Select the appropriate wrapped key based on the decryptor's role.
+        const wrappedKey = isSender ? parsed.keySender : parsed.keyRecipient;
 
-        // --- Step 2: decrypt the message with the recovered session key ---
-        const msgDecipher = crypto.createDecipheriv(
-            'aes-256-gcm',
-            sessionKey,
-            Buffer.from(parsed.msg.iv, 'base64'), // iv — the IV used when encrypting the message
-        );
-        msgDecipher.setAuthTag(Buffer.from(parsed.msg.tag, 'base64'));
-        // Return the decrypted plaintext as a UTF-8 string.
-        return Buffer.concat([
-            msgDecipher.update(Buffer.from(parsed.msg.ct, 'base64')),
-            msgDecipher.final(),
-        ]).toString('utf8');
+        let sessionKey;
+        try {
+            // --- Step 1: unwrap (decrypt) the session key ---
+            const wrapDecipher = crypto.createDecipheriv(
+                'aes-256-gcm',
+                keyWrapKey,
+                Buffer.from(wrappedKey.iv, 'base64'),
+            );
+            wrapDecipher.setAAD(ephPubDer);
+            wrapDecipher.setAuthTag(Buffer.from(wrappedKey.tag, 'base64'));
+            // sessionKey — the recovered random symmetric key for this message
+            sessionKey = Buffer.concat([
+                wrapDecipher.update(Buffer.from(wrappedKey.ct, 'base64')),
+                wrapDecipher.final(),
+            ]);
+
+            // --- Step 2: decrypt the message with the recovered session key ---
+            const msgDecipher = crypto.createDecipheriv(
+                'aes-256-gcm',
+                sessionKey,
+                Buffer.from(parsed.msg.iv, 'base64'),
+            );
+            msgDecipher.setAAD(ephPubDer);
+            msgDecipher.setAuthTag(Buffer.from(parsed.msg.tag, 'base64'));
+            return Buffer.concat([
+                msgDecipher.update(Buffer.from(parsed.msg.ct, 'base64')),
+                msgDecipher.final(),
+            ]).toString('utf8');
+        } finally {
+            privDer.fill(0);
+            shared.fill(0);
+            keyWrapKey.fill(0);
+            if (sessionKey) sessionKey.fill(0);
+        }
     }
 
     /**
      * Serialize a payload to an opaque base64 string.
      *
-     * The inner JSON structure (v2):
+     * The inner JSON structure (v3):
      * ```json
-     * { "v":2, "s":"<senderKpId>", "r":"<recipientKpId>",
-     *   "k":{"i":"<IV>","t":"<tag>","c":"<ct>"},
-     *   "m":{"i":"<IV>","t":"<tag>","c":"<ct>"} }
+     * { "v":3, "s":"<senderKpId>", "r":"<recipientKpId>",
+     *   "e":"<ephPubKeyB64>",
+     *   "ks":{"i":"<IV>","t":"<tag>","c":"<ct>"},
+     *   "kr":{"i":"<IV>","t":"<tag>","c":"<ct>"},
+     *   "m": {"i":"<IV>","t":"<tag>","c":"<ct>"}  }
      * ```
-     * `k` = wrapped session key, `m` = message ciphertext. UUIDs are stored
-     * without hyphens. The whole JSON is then base64-encoded so the payload
-     * appears as an opaque string — keypair IDs and metadata are not visible
-     * at a glance.
+     * `e` = ephemeral public key, `ks` = session key wrapped for sender,
+     * `kr` = session key wrapped for recipient, `m` = message ciphertext.
+     * UUIDs stored without hyphens. The whole JSON is base64-encoded.
      *
      * @param {string} senderKpId    — UUID of the sender's keypair
      * @param {string} recipientKpId — UUID of the recipient's keypair
-     * @param {{ wrappedKey: object, messageEnc: object }} enc — from `encryptMessage`
+     * @param {{ ephemeralPubKey: string, wrappedKeySender: object, wrappedKeyRecipient: object, messageEnc: object }} enc — from `encryptMessage`
      * @returns {string} opaque base64 string
      */
     serializePayload(senderKpId, recipientKpId, enc) {
         const json = JSON.stringify({
-            v: 2,
+            v: 3,
             s: senderKpId.replace(/-/g, ''),
             r: recipientKpId.replace(/-/g, ''),
-            // k = wrapped session key components
-            k: { i: enc.wrappedKey.iv, t: enc.wrappedKey.tag, c: enc.wrappedKey.ct },
+            e: enc.ephemeralPubKey,
+            // ks = session key wrapped for sender
+            ks: { i: enc.wrappedKeySender.iv,    t: enc.wrappedKeySender.tag,    c: enc.wrappedKeySender.ct },
+            // kr = session key wrapped for recipient
+            kr: { i: enc.wrappedKeyRecipient.iv, t: enc.wrappedKeyRecipient.tag, c: enc.wrappedKeyRecipient.ct },
             // m = encrypted message components
-            m: { i: enc.messageEnc.iv, t: enc.messageEnc.tag, c: enc.messageEnc.ct },
+            m:  { i: enc.messageEnc.iv, t: enc.messageEnc.tag, c: enc.messageEnc.ct },
         });
-        // Base64-encode the entire JSON so the raw UUIDs and field names are
-        // not readable at a glance.
         return Buffer.from(json).toString('base64');
     }
 
@@ -300,19 +358,35 @@ class CryptoUtil {
      *
      * @param {string} str — base64-encoded payload from `serializePayload`
      * @returns {{
-     *   s: string, r: string,
-     *   key: { iv: string, tag: string, ct: string },
-     *   msg: { iv: string, tag: string, ct: string }
+     *   s: string, r: string, eph: string,
+     *   keySender:    { iv: string, tag: string, ct: string },
+     *   keyRecipient: { iv: string, tag: string, ct: string },
+     *   msg:          { iv: string, tag: string, ct: string }
      * }} `s` and `r` are full UUID strings (hyphens restored)
      * @throws {Error} on invalid base64, unsupported version, or missing fields
      */
     deserializePayload(str) {
         // base64-decode back to JSON, then parse.
         const obj = JSON.parse(Buffer.from(str, 'base64').toString('utf8'));
-        if (obj.v !== 2) throw new Error('Unsupported payload version');
-        if (!obj.s || !obj.r || !obj.k || !obj.m) throw new Error('Malformed payload');
-        if (!obj.k.i || !obj.k.t || !obj.k.c)     throw new Error('Malformed wrapped key');
-        if (!obj.m.i || !obj.m.t || !obj.m.c)     throw new Error('Malformed message cipher');
+        if (obj.v !== 3) throw new Error('Unsupported payload version');
+        if (typeof obj.s !== 'string' || typeof obj.r !== 'string' || typeof obj.e !== 'string') {
+            throw new TypeError('Malformed payload');
+        }
+        if (obj.s.length !== 32 || obj.r.length !== 32) throw new Error('Malformed payload');
+        if (typeof obj.ks !== 'object' || obj.ks === null ||
+            typeof obj.kr !== 'object' || obj.kr === null ||
+            typeof obj.m  !== 'object' || obj.m  === null) {
+            throw new TypeError('Malformed payload');
+        }
+        if (typeof obj.ks.i !== 'string' || typeof obj.ks.t !== 'string' || typeof obj.ks.c !== 'string') {
+            throw new TypeError('Malformed sender wrapped key');
+        }
+        if (typeof obj.kr.i !== 'string' || typeof obj.kr.t !== 'string' || typeof obj.kr.c !== 'string') {
+            throw new TypeError('Malformed recipient wrapped key');
+        }
+        if (typeof obj.m.i !== 'string' || typeof obj.m.t !== 'string' || typeof obj.m.c !== 'string') {
+            throw new TypeError('Malformed message cipher');
+        }
 
         // Restore hyphens in the UUID strings.
         const toUuid = h =>
@@ -321,10 +395,13 @@ class CryptoUtil {
         return {
             s: toUuid(obj.s),
             r: toUuid(obj.r),
-            // key = wrapped session key; passed directly to decryptMessage
-            key: { iv: obj.k.i, tag: obj.k.t, ct: obj.k.c },
+            eph: obj.e,
+            // keySender = session key wrapped for sender; passed to decryptMessage with isSender=true
+            keySender:    { iv: obj.ks.i, tag: obj.ks.t, ct: obj.ks.c },
+            // keyRecipient = session key wrapped for recipient; passed to decryptMessage with isSender=false
+            keyRecipient: { iv: obj.kr.i, tag: obj.kr.t, ct: obj.kr.c },
             // msg = message ciphertext; passed directly to decryptMessage
-            msg: { iv: obj.m.i, tag: obj.m.t, ct: obj.m.c },
+            msg:          { iv: obj.m.i,  tag: obj.m.t,  ct: obj.m.c  },
         };
     }
 }

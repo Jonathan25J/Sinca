@@ -112,7 +112,7 @@ async function resolveRecipientKeypair(interaction, userId, senderKp, targetValu
 }
 
 function buildEncryptedPayload(senderKp, recipientKp, content) {
-    const enc = cryptoUtil.encryptMessage(content, senderKp.private_key_enc, recipientKp.public_key);
+    const enc = cryptoUtil.encryptMessage(content, senderKp.public_key, recipientKp.public_key);
     return cryptoUtil.serializePayload(senderKp.id, recipientKp.id, enc);
 }
 

@@ -62,7 +62,7 @@ module.exports = {
             const plaintext = cryptoUtil.decryptMessage(
                 parsed,
                 ownKp.private_key_enc,
-                otherKp.public_key,
+                !isRecipient,
             );
             return interaction.editReply({ embeds: [embedUtil.create().setTitle('Decrypted Message').setDescription(plaintext)] });
         } catch {

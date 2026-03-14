@@ -29,7 +29,7 @@ module.exports = {
 
         const fields = mappings.map(m => ({
             name: m.name,
-            value: `\`${m.keypair_id}\``,
+            value: `${m.keypair_id}`,
         }));
 
         return interaction.editReply({

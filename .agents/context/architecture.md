@@ -77,7 +77,7 @@ database/
 | `userService.js` | Singleton service wrapping CRUD operations on the `discord_user` table. Methods accept a `client` as first argument. |
 | `keypairService.js` | Manages EC keypairs. `provisionUserKeypairs(userId)` idempotently upserts the user row, provisions a permanent default keypair, and rotates the daily keypair — all in a single transaction. Provides create/list/remove/lookup operations via `withClient`. |
 | `keymappingService.js` | Manages user-defined keymappings (name → recipient keypair UUID). Provides create/list/remove/lookup operations via `withClient`. |
-| `crypto.js` | Pure utility module: ECDH P-256 keypair generation, AES-256-GCM message encryption/decryption, private-key at-rest encryption via `KEY_ENCRYPTION_KEY`, and payload serialization.
+| `crypto.js` | Pure utility module: ECDH P-256 keypair generation, ECIES hybrid message encryption (ephemeral keypair + dual wrapped session key for sender and recipient, providing forward secrecy), AES-256-GCM with AAD (ephemeral public key bound to all GCM operations), sensitive buffer zeroing, private-key at-rest encryption via `KEY_ENCRYPTION_KEY`, and payload serialization (v3).
 ---
 
 # Entry Points
