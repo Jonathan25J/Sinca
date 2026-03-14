@@ -4,7 +4,8 @@ const path     = require('node:path');
 const logger   = require('../../logger');
 require('dotenv').config();
 
-const MIGRATIONS_DIR = __dirname;
+const UP_DIR   = path.join(__dirname, 'up');
+const DOWN_DIR = path.join(__dirname, 'down');
 
 /**
  * MigrationRunner applies and rolls back numbered SQL migration files stored
@@ -47,8 +48,8 @@ class MigrationRunner {
             const { rows: applied } = await client.query('SELECT version FROM schema_migrations ORDER BY version;');
             const appliedVersions   = new Set(applied.map(r => r.version));
 
-            const files = fs.readdirSync(MIGRATIONS_DIR)
-                .filter(f => /^\d+.*\.sql$/.test(f) && !f.endsWith('.down.sql'))
+            const files = fs.readdirSync(UP_DIR)
+                .filter(f => /^\d+.*\.sql$/.test(f))
                 .sort();
 
             for (const file of files) {
@@ -58,7 +59,7 @@ class MigrationRunner {
                     continue;
                 }
 
-                const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8');
+                const sql = fs.readFileSync(path.join(UP_DIR, file), 'utf8');
 
                 await client.query('BEGIN');
                 try {
@@ -125,7 +126,7 @@ class MigrationRunner {
      * @param {string} version
      */
     async _applyRollback(client, version) {
-        const downFile = path.join(MIGRATIONS_DIR, `${version}.down.sql`);
+        const downFile = path.join(DOWN_DIR, `${version}.down.sql`);
         if (!fs.existsSync(downFile)) {
             throw new Error(`No rollback file (.down.sql) found for migration: ${version}`);
         }
