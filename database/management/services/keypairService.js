@@ -220,7 +220,7 @@ class KeypairService {
         return dbm.withClient((client) =>
             dbm.executeQuery(
                 client,
-                'SELECT id, name, user_id, public_key FROM keypair WHERE id = $1 LIMIT 1',
+                'SELECT id, name, user_id, public_key, share_id FROM keypair WHERE id = $1 LIMIT 1',
                 [id],
             ).then(rows => rows[0] ?? null),
         );

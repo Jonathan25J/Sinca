@@ -43,15 +43,23 @@ module.exports = {
             return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(`You don't have a keypair named \`${keypairName}\`.`)] });
         }
 
-        const isRecipient = parsed.r === ownKp.id || (ownKp.share_id && parsed.r === ownKp.share_id);
-        const isSender    = parsed.s === ownKp.id;
+        const [senderKp, recipientKp] = await Promise.all([
+            keypairService.getKeypairById(parsed.s),
+            keypairService.getKeypairById(parsed.r),
+        ]);
+
+        const isRecipient = parsed.r === ownKp.id
+            || (ownKp.share_id && parsed.r === ownKp.share_id)
+            || (recipientKp?.share_id && recipientKp.share_id === ownKp.id);
+        const isSender    = parsed.s === ownKp.id
+            || (ownKp.share_id && parsed.s === ownKp.share_id)
+            || (senderKp?.share_id && senderKp.share_id === ownKp.id);
 
         if (!isRecipient && !isSender) {
             return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(`This message was not encrypted for the \`${keypairName}\` keypair.`)] });
         }
 
-        const otherKpId = isRecipient ? parsed.s : parsed.r;
-        const otherKp   = await keypairService.getKeypairById(otherKpId); // Maybe removed in the future
+        const otherKp = isRecipient ? senderKp : recipientKp; // Maybe removed in the future
         if (!otherKp) {
             return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription("The other party's keypair no longer exists.")] });
         }
