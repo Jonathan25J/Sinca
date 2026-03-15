@@ -27,13 +27,12 @@ module.exports = {
         }
 
         const fields = keypairs.map(kp => {
-            let defaultKey = false;
-
-            if (kp.is_default || kp.is_daily)
-                defaultKey = true;
-
+            const tags = [];
+            if (kp.is_default || kp.is_daily) tags.push('default');
+            if (kp.is_shared) tags.push('shared');
+            const tagStr = tags.length ? `  (${tags.join(', ')})` : '';
             return {
-                name: `${kp.name}` + (defaultKey ? `  (default)` : ''),
+                name: `${kp.name}${tagStr}`,
                 value: `${kp.id}`,
             };
         });

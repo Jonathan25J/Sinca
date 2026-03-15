@@ -1,0 +1,2 @@
+ALTER TABLE keypair DROP COLUMN IF EXISTS share_id;
+

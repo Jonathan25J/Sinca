@@ -2,12 +2,9 @@ const { Events, MessageFlags } = require('discord.js');
 const logger = require('../logger');
 
 const decryptContext = require('../commands/message/decryptContext');
-const encryptContext = require('../commands/message/encryptContext');
 
 /** Custom ID prefix used by the context menu decrypt modal. */
 const DECRYPT_MODAL_PREFIX = 'sinca-decrypt';
-/** Custom ID prefix used by the context menu encrypt modal. */
-const ENCRYPT_MODAL_PREFIX = 'sinca-encrypt';
 
 module.exports = {
 	name: Events.InteractionCreate,
@@ -54,14 +51,7 @@ async function handleModalSubmit(interaction) {
         } catch (err) {
             logger.error('Error in decrypt modal handler:', err);
         }
-    } else if (interaction.customId.startsWith(ENCRYPT_MODAL_PREFIX + ':')) {
-        const [, channelId, messageId] = interaction.customId.split(':');
-        try {
-            await encryptContext.handleModal(interaction, [channelId, messageId]);
-        } catch (err) {
-            logger.error('Error in encrypt modal handler:', err);
-        }
-    }
+    } 
 }
 
 /**

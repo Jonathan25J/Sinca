@@ -39,6 +39,7 @@ commands/
     decrypt.js          # /message decrypt — { data, execute }
     decryptContext.js   # "Decrypt Message" context menu — { data, execute, handleModal }
     encryptContext.js   # "Encrypt Message" context menu — { data, execute, handleModal }
+    messageContextHelper.js # Shared singleton helper for context menu commands — fetchTargetMessage, resolveKeypairByName
   keymapping/
     keymapping.js       # /keymapping parent — mounts subcommands, dispatches via switch
     create.js           # /keymapping create  — { data, execute }
@@ -62,13 +63,10 @@ database/
       002_create_keypair.sql               # keypair table
       003_create_keymapping.sql            # keymapping table
       004_add_keypair_sharing.sql          # is_shared + share_password_hash columns on keypair
-      005_keypair_composite_pk.sql         # changes keypair PK to (id, user_id); drops keymapping→keypair FK
-    down/
-      001_create_discord_user.down.sql     # rollback: drop discord_user
-      002_create_keypair.down.sql          # rollback: drop keypair
-      003_create_keymapping.down.sql       # rollback: drop keymapping
+      005_keypair_composite_pk.sql         # share_id column on keypair (NULL for originals; set to original UUID on imported copies)
+    down:
       004_add_keypair_sharing.down.sql     # rollback: drop sharing columns
-      005_keypair_composite_pk.down.sql    # rollback: restore single-column PK and keymapping FK
+      005_keypair_composite_pk.down.sql    # rollback: drop share_id column
 ```
 
 ---
@@ -81,8 +79,8 @@ database/
 | `deploy-commands.js` | Standalone CLI script — reads the same `commands/` directory and registers all slash commands with Discord via the REST API. Run separately before or after deployment. |
 | `logger.js` | Shared singleton logger (Winston). All modules import this directly. |
 | `databaseManagement.js` | Holds a `pg.Pool` singleton, exposes `executeQuery`, `pool`, `withClient`, and `withTransaction`. `withClient(fn)` acquires a pool client, passes it to `fn`, then releases it in `finally`. `withTransaction(fn)` additionally wraps `fn` in BEGIN/COMMIT with automatic ROLLBACK on error. |
-| `userService.js` | Singleton service wrapping CRUD operations on the `discord_user` table. Methods accept a `client` as first argument. |
-| `keypairService.js` | Manages EC keypairs. `provisionUserKeypairs(userId)` idempotently upserts the user row, provisions a permanent default keypair, and rotates the daily keypair — all in a single transaction. Provides create/list/remove/rename/lookup/share/import operations via `withClient`. The keypair table uses a composite primary key `(id, user_id)` so imported keypairs retain the same UUID as the original. `getKeypairById(id, excludeUserId?)` accepts an optional excludeUserId to filter out the requesting user's own copy when resolving recipient keypairs. |
+| `userService.js` | Singleton service wrapping CRUD operations on the `discord_user` table. Each method acquires its own client via `withClient`. |
+| `keypairService.js` | Manages EC keypairs. `provisionUserKeypairs(userId)` idempotently upserts the user row, provisions a permanent default keypair, and rotates the daily keypair — all in a single transaction. Provides create/list/remove/rename/lookup/share/import operations via `withClient`. Keypairs have a single UUID primary key; imported keypairs get a fresh UUID but carry the original keypair's UUID in `share_id`, allowing decryption of messages encrypted to the original ID. `getKeypairById(id)` looks up any keypair row by UUID; callers enforce ownership constraints via the returned `user_id` field. |
 | `keymappingService.js` | Manages user-defined keymappings (name → recipient keypair UUID). Provides create/list/remove/lookup operations via `withClient`. |
 | `passwordService.js` | Singleton scrypt helper. `hashPassword(password)` generates a salted hash; `verifyPassword(password, stored)` does a timing-safe comparison. Used by `keypairService` for keypair sharing. |
 | `crypto.js` | Pure utility module: ECDH P-256 keypair generation, ECIES hybrid message encryption (ephemeral keypair + dual wrapped session key for sender and recipient, providing forward secrecy), AES-256-GCM with AAD (ephemeral public key bound to all GCM operations), sensitive buffer zeroing, private-key at-rest encryption via `KEY_ENCRYPTION_KEY`, and payload serialization (v3).
@@ -113,7 +111,8 @@ database/
 - All modules depend on `logger.js` for logging.
 - `userService.js`, `keypairService.js`, and `keymappingService.js` depend on `databaseManagement.js`.
 - `keypairService.js` depends on `utils/crypto.js` for keypair generation.
-- `commands/message/encrypt.js` depends on `keypairService.js`, `keymappingService.js`, and `utils/crypto.js`.
+- `commands/message/encryptContext.js` and `decryptContext.js` share `commands/message/messageContextHelper.js` for common fetch/resolve logic.
+- `commands/message/encryptContext.js` and `decryptContext.js` share `commands/message/messageContextHelper.js` for common fetch/resolve logic.
 - `commands/message/decrypt.js` and `commands/message/decryptContext.js` depend on `keypairService.js` and `utils/crypto.js`.
 - `index.js` dynamically imports everything under `commands/` and `events/` at startup.
 
@@ -143,7 +142,7 @@ database/
 
 - **Event-driven**: The bot reacts to Discord gateway events. Command execution is driven by the `interactionCreate` event.
 - **Command pattern**: Each subcommand is a self-contained module exporting `{ data: SlashCommandSubcommandBuilder, execute }`. Parent command files mount subcommands via `.addSubcommand(cmd.data)` and dispatch with a `switch` on `getSubcommand()`. Commands are dynamically discovered and registered in a `Collection` at startup.
-- **Decorator / Higher-order function**: `connectionHandling` automatically wraps all `UserService` prototype methods with DB connect/disconnect logic, keeping service methods free of connection boilerplate.
+- **Decorator / Higher-order function**: `connectionHandling` is available on `databaseManagement.js` but all service methods manage clients internally via `withClient` or `withTransaction`.
 - **Singleton services**: `userService` is exported as a pre-instantiated singleton.
 - **Lazy provisioning**: `keypairService.provisionUserKeypairs(userId)` is called at the start of every cryptographic command, idempotently provisioning the user's default and daily keypairs within a single transaction.
 - **Ephemeral replies**: Keypair management and message decryption replies are ephemeral; only the encrypted ciphertext output from `/message encrypt` is visible to the channel.
