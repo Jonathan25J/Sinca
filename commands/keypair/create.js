@@ -34,8 +34,8 @@ module.exports = {
                 embeds: [embedUtil.create()
                     .setTitle('Keypair Created')
                     .addFields(
-                        { name: 'Name', value: `\`${name}\``, inline: true },
-                        { name: 'ID',   value: `\`${id}\``,   inline: true },
+                        { name: 'Name', value: `${name}`, inline: true },
+                        { name: 'ID',   value: `${id}`,   inline: true },
                     )],
             });
         } catch (err) {

@@ -32,11 +32,13 @@ commands/
     create.js           # /keypair create  — { data, execute }
     list.js             # /keypair list    — { data, execute }
     remove.js           # /keypair remove  — { data, execute }
+    edit.js             # /keypair edit    — { data, execute } (rename a keypair)
   message/
     message.js          # /message parent — mounts subcommands, dispatches via switch
     encrypt.js          # /message encrypt — { data, execute }
     decrypt.js          # /message decrypt — { data, execute }
     decryptContext.js   # "Decrypt Message" context menu — { data, execute, handleModal }
+    encryptContext.js   # "Encrypt Message" context menu — { data, execute, handleModal }
   keymapping/
     keymapping.js       # /keymapping parent — mounts subcommands, dispatches via switch
     create.js           # /keymapping create  — { data, execute }
@@ -44,24 +46,29 @@ commands/
     remove.js           # /keymapping remove  — { data, execute }
 events/
   ready.js              # Discord event handlers (one file per event)
-  interactionCreate.js  # Routes slash command interactions to their handler; routes decrypt modals
+  interactionCreate.js  # Routes slash command interactions to their handler; routes decrypt and encrypt modals
 database/
   management/
     databaseManagement.js # pg.Pool singleton, executeQuery, withClient, withTransaction HOFs
     services/
       userService.js      # Domain service for discord_user CRUD
-      keypairService.js   # Domain service for keypair CRUD, default/daily provisioning
+      keypairService.js   # Domain service for keypair CRUD, default/daily provisioning, sharing and import
       keymappingService.js # Domain service for keymapping CRUD (user-defined name→keypair-ID aliases)
+      passwordService.js  # Singleton scrypt helper — hashPassword, verifyPassword
   migrations/
     runner.js                              # Migration runner — applies pending SQL files in order
     up/
       001_create_discord_user.sql          # discord_user table
       002_create_keypair.sql               # keypair table
       003_create_keymapping.sql            # keymapping table
+      004_add_keypair_sharing.sql          # is_shared + share_password_hash columns on keypair
+      005_keypair_composite_pk.sql         # changes keypair PK to (id, user_id); drops keymapping→keypair FK
     down/
       001_create_discord_user.down.sql     # rollback: drop discord_user
       002_create_keypair.down.sql          # rollback: drop keypair
       003_create_keymapping.down.sql       # rollback: drop keymapping
+      004_add_keypair_sharing.down.sql     # rollback: drop sharing columns
+      005_keypair_composite_pk.down.sql    # rollback: restore single-column PK and keymapping FK
 ```
 
 ---
@@ -75,8 +82,9 @@ database/
 | `logger.js` | Shared singleton logger (Winston). All modules import this directly. |
 | `databaseManagement.js` | Holds a `pg.Pool` singleton, exposes `executeQuery`, `pool`, `withClient`, and `withTransaction`. `withClient(fn)` acquires a pool client, passes it to `fn`, then releases it in `finally`. `withTransaction(fn)` additionally wraps `fn` in BEGIN/COMMIT with automatic ROLLBACK on error. |
 | `userService.js` | Singleton service wrapping CRUD operations on the `discord_user` table. Methods accept a `client` as first argument. |
-| `keypairService.js` | Manages EC keypairs. `provisionUserKeypairs(userId)` idempotently upserts the user row, provisions a permanent default keypair, and rotates the daily keypair — all in a single transaction. Provides create/list/remove/lookup operations via `withClient`. |
+| `keypairService.js` | Manages EC keypairs. `provisionUserKeypairs(userId)` idempotently upserts the user row, provisions a permanent default keypair, and rotates the daily keypair — all in a single transaction. Provides create/list/remove/rename/lookup/share/import operations via `withClient`. The keypair table uses a composite primary key `(id, user_id)` so imported keypairs retain the same UUID as the original. `getKeypairById(id, excludeUserId?)` accepts an optional excludeUserId to filter out the requesting user's own copy when resolving recipient keypairs. |
 | `keymappingService.js` | Manages user-defined keymappings (name → recipient keypair UUID). Provides create/list/remove/lookup operations via `withClient`. |
+| `passwordService.js` | Singleton scrypt helper. `hashPassword(password)` generates a salted hash; `verifyPassword(password, stored)` does a timing-safe comparison. Used by `keypairService` for keypair sharing. |
 | `crypto.js` | Pure utility module: ECDH P-256 keypair generation, ECIES hybrid message encryption (ephemeral keypair + dual wrapped session key for sender and recipient, providing forward secrecy), AES-256-GCM with AAD (ephemeral public key bound to all GCM operations), sensitive buffer zeroing, private-key at-rest encryption via `KEY_ENCRYPTION_KEY`, and payload serialization (v3).
 ---
 

@@ -30,6 +30,14 @@ for (const folder of commandFolders) {
 }
 
 // Construct and prepare an instance of the REST module
+if (!process.env.APP_TOKEN) {
+	logger.error('APP_TOKEN is not set in the environment');
+	process.exit(1);
+}
+if (!process.env.APP_CLIENT_ID) {
+	logger.error('APP_CLIENT_ID is not set in the environment');
+	process.exit(1);
+}
 const rest = new REST().setToken(process.env.APP_TOKEN);
 
 // and deploy your commands!
@@ -45,7 +53,15 @@ const rest = new REST().setToken(process.env.APP_TOKEN);
 
 		logger.info(`Successfully reloaded ${data.length} application (/) commands.`);
 	} catch (error) {
-		// And of course, make sure you catch and log any errors!
-		logger.error(error);
+		// Log detailed error information to help debugging.
+		try {
+			logger.error('Failed to refresh application commands:', error && (error.stack || error));
+			// also print a console error so CI logs show the full object
+			console.error('deploy-commands error:', error);
+		} catch (logErr) {
+			// fallback — ensure we at least write something
+			console.error('deploy-commands caught an error (and logging failed):', error, logErr);
+		}
+		process.exit(1);
 	}
 })();
