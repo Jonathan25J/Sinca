@@ -59,7 +59,8 @@ module.exports = {
             return interactionHelper.ephemeralWithProcessing(interaction, { embeds: [embedBuilderFactory.create().setDescription('Encryption failed.')] });
         }
 
-        return interaction.editReply({ embeds: [buildReplyEmbed(user, mentionUser, payload, isSelfEncrypt)] });
+        await interaction.deleteReply();
+        return interaction.channel.send({ embeds: [buildReplyEmbed(user, mentionUser, payload, isSelfEncrypt)] });
     },
 };
 
