@@ -51,7 +51,7 @@ module.exports = {
         }
 
         const otherKpId = isRecipient ? parsed.s : parsed.r;
-        const otherKp   = await keypairService.getKeypairById(otherKpId);
+        const otherKp   = await keypairService.getKeypairById(otherKpId); // Maybe removed in the future
         if (!otherKp) {
             return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription("The other party's keypair no longer exists.")] });
         }

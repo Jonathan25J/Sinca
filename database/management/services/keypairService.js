@@ -1,25 +1,11 @@
 const dbm             = require('../databaseManagement');
 const cryptoService      = require('../../../utils/services/CryptoService');
 const passwordService = require('./passwordService');
+const userService = require('./userService');
 const logger          = require('../../../logger');
 const constantProvisioning       = require('../../../utils/provisioning/ConstantProvisioning');
 
 class KeypairService {
-
-    /**
-     * Insert a discord_user row if it does not already exist.
-     *
-     * @param {import('pg').PoolClient} client - Active database client.
-     * @param {string} userId - The Discord user snowflake ID.
-     * @returns {Promise<void>}
-     */
-    async _upsertUser(client, userId) {
-        await dbm.executeQuery(
-            client,
-            'INSERT INTO discord_user (id) VALUES ($1) ON CONFLICT (id) DO NOTHING',
-            [userId],
-        );
-    }
 
     /**
      * Create the permanent default keypair for a user if it does not exist.
@@ -94,7 +80,7 @@ class KeypairService {
      */
     async provisionUserKeypairs(userId) {
         await dbm.withTransaction(async (client) => {
-            await this._upsertUser(client, userId);
+            await userService.createUser(userId);
             await this._provisionDefaultKeypair(client, userId);
             await this._rotateDailyKeypair(client, userId);
         });
@@ -199,9 +185,9 @@ class KeypairService {
      */
     async removeKeypair(userId, { name, id }) {
         return dbm.withClient(async (client) => {
-            const guard = await this._guardMutableKeypair(client, userId, { name, id }, 'removed');
-            if (!guard.success) return guard;
-            await dbm.executeQuery(client, 'DELETE FROM keypair WHERE id = $1', [guard.keypair.id]);
+            const mutabilityCheck = await this._guardMutableKeypair(client, userId, { name, id }, 'removed');
+            if (!mutabilityCheck.success) return mutabilityCheck;
+            await dbm.executeQuery(client, 'DELETE FROM keypair WHERE id = $1', [mutabilityCheck.keypair.id]);
             return { success: true };
         });
     }
@@ -255,13 +241,13 @@ class KeypairService {
             return { success: false, reason: `"${newName}" is a reserved keypair name.` };
         }
         return dbm.withClient(async (client) => {
-            const guard = await this._guardMutableKeypair(client, userId, { name, id }, 'renamed');
-            if (!guard.success) return guard;
+            const mutabilityCheck = await this._guardMutableKeypair(client, userId, { name, id }, 'renamed');
+            if (!mutabilityCheck.success) return mutabilityCheck;
             try {
                 await dbm.executeQuery(
                     client,
                     'UPDATE keypair SET name = $1 WHERE id = $2',
-                    [newName, guard.keypair.id],
+                    [newName, mutabilityCheck.keypair.id],
                 );
             } catch (err) {
                 if (err.code === '23505') {
@@ -289,14 +275,14 @@ class KeypairService {
     async shareKeypair(userId, { name, id }, password) {
         const passwordHash = passwordService.hashPassword(password);
         return dbm.withClient(async (client) => {
-            const guard = await this._guardMutableKeypair(client, userId, { name, id }, 'shared');
-            if (!guard.success) return guard;
+            const mutabilityCheck = await this._guardMutableKeypair(client, userId, { name, id }, 'shared');
+            if (!mutabilityCheck.success) return mutabilityCheck;
             await dbm.executeQuery(
                 client,
                 'UPDATE keypair SET is_shared = TRUE, share_password_hash = $1 WHERE id = $2',
-                [passwordHash, guard.keypair.id],
+                [passwordHash, mutabilityCheck.keypair.id],
             );
-            return { success: true, id: guard.keypair.id };
+            return { success: true, id: mutabilityCheck.keypair.id };
         });
     }
 

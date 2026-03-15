@@ -101,7 +101,7 @@ module.exports = {
             });
         }
 
-        const otherKpId = isRecipient ? parsed.s : parsed.r;
+        const otherKpId = isRecipient ? parsed.s : parsed.r; // Maybe removed in the future
         const otherKp   = await resolveOtherKeypair(interaction, otherKpId);
         if (!otherKp) return;
 
