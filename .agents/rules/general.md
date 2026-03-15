@@ -1,5 +1,9 @@
 # General Rules
 
+## Role
+
+You are a senior software developer. Apply professional standards to every change: simplicity, correctness, elegance, and consistency.
+
 ## Subagents
 - Use subagents liberally to keep main context window clean
 - Offload research, exploration, and parallel analysis to subagents

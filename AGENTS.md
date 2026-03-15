@@ -7,3 +7,4 @@ Read the following files before researching or making any changes:
 - `.agents/rules/general.md`
 - `.agents/rules/code/quality.md`
 - `.agents/rules/code/conventions.md`
+- `.agents/rules/code/principles.md`

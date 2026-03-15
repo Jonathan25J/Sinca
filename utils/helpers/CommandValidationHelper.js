@@ -1,4 +1,4 @@
-const embedUtil = require('../factory/EmbedBuilderFactory');
+const embedBuilderFactory = require('../factory/EmbedBuilderFactory');
 
 /**
  * CommandValidationHelper provides reusable validation helpers for slash command
@@ -19,13 +19,13 @@ class CommandValidationHelper {
     async validateNameOrId(interaction, name, id) {
         if (!name && !id) {
             await interaction.editReply({
-                embeds: [embedUtil.create().setDescription('Provide either a `name` or an `id`.')],
+                embeds: [embedBuilderFactory.create().setDescription('Provide either a `name` or an `id`.')],
             });
             return false;
         }
         if (name && id) {
             await interaction.editReply({
-                embeds: [embedUtil.create().setDescription('Provide only one of `name` or `id`, not both.')],
+                embeds: [embedBuilderFactory.create().setDescription('Provide only one of `name` or `id`, not both.')],
             });
             return false;
         }
@@ -33,5 +33,5 @@ class CommandValidationHelper {
     }
 }
 
-const commandValidationHelper = new CommandValidationHelper();
-module.exports = commandValidationHelper;
+const commandValidationHelperHelper = new CommandValidationHelper();
+module.exports = commandValidationHelperHelper;

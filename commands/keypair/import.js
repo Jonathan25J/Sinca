@@ -1,7 +1,7 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const keypairService = require('../../database/management/services/keypairService');
-const embedUtil      = require('../../utils/factory/EmbedBuilderFactory');
-const constants      = require('../../utils/helpers/Constants');
+const embedBuilderFactory      = require('../../utils/factory/EmbedBuilderFactory');
+const constantProvisioning      = require('../../utils/provisioning/ConstantProvisioning');
 
 
 module.exports = {
@@ -38,17 +38,17 @@ module.exports = {
         const password = interaction.options.getString('password', true);
         const name     = interaction.options.getString('name')?.trim() ?? null;
 
-        if (!constants.UUID_RE.test(id)) {
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Invalid keypair ID format.')] });
+        if (!constantProvisioning.UUID_RE.test(id)) {
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('Invalid keypair ID format.')] });
         }
 
         const result = await keypairService.importKeypair(userId, id, password, name);
         if (!result.success) {
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription(result.reason)] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(result.reason)] });
         }
 
         return interaction.editReply({
-            embeds: [embedUtil.create()
+            embeds: [embedBuilderFactory.create()
                 .setTitle('Keypair Imported')
                 .addFields(
                     { name: 'Name', value: `${result.name}`, inline: true },

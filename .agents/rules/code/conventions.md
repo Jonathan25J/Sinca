@@ -26,8 +26,8 @@ Every file in `utils/` must live inside one of these category subfolders. The ca
 |---|---|---|
 | `utils/services/` | `Service` | `CryptoService` in `utils/services/CryptoService.js` |
 | `utils/factory/` | `Factory` | `EmbedBuilderFactory` in `utils/factory/EmbedBuilderFactory.js` |
-| `utils/helpers/` | `Helper` (or descriptive noun for pure-data modules) | `InteractionHelper`, `CommandValidationHelper`, `Constants` |
-| `utils/provisioning/` | `Provisioning` | `UserProvisioning` in `utils/provisioning/UserProvisioning.js` |
+| `utils/helpers/` | `Helper` | `InteractionHelper`, `CommandValidationHelper` |
+| `utils/provisioning/` | `Provisioning` (or pure-data module providing system-wide values) | `UserProvisioning`, `ConstantProvisioning` |
 
 No files may sit directly in `utils/` — they must always be inside a category subfolder.
 

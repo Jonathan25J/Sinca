@@ -1,9 +1,9 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const keypairService    = require('../../database/management/services/keypairService');
 const keymappingService = require('../../database/management/services/keymappingService');
-const embedUtil         = require('../../utils/factory/EmbedBuilderFactory');
+const embedBuilderFactory         = require('../../utils/factory/EmbedBuilderFactory');
 const logger            = require('../../logger');
-const constants         = require('../../utils/helpers/Constants');
+const constantProvisioning         = require('../../utils/provisioning/ConstantProvisioning');
 
 module.exports = {
     data: new SlashCommandSubcommandBuilder()
@@ -34,24 +34,24 @@ module.exports = {
         const name      = interaction.options.getString('name', true).trim();
         const keypairId = interaction.options.getString('keypair_id', true).trim();
 
-        if (!constants.UUID_RE.test(keypairId)) {
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Invalid keypair ID format.')] });
+        if (!constantProvisioning.UUID_RE.test(keypairId)) {
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('Invalid keypair ID format.')] });
         }
 
         const targetKp = await keypairService.getKeypairById(keypairId);
         if (!targetKp) {
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription(`No keypair found with ID \`${keypairId}\`.`)] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(`No keypair found with ID \`${keypairId}\`.`)] });
         }
 
         if (targetKp.user_id === userId) {
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('You cannot create a keymapping to your own keypair.')] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('You cannot create a keymapping to your own keypair.')] });
         }
 
 
         try {
             await keymappingService.createKeymapping(userId, name, keypairId);
             return interaction.editReply({
-                embeds: [embedUtil.create()
+                embeds: [embedBuilderFactory.create()
                     .setTitle('Keymapping Created')
                     .addFields(
                         { name: 'Name', value: `${name}`, inline: true },
@@ -60,10 +60,10 @@ module.exports = {
             });
         } catch (err) {
             if (err.code === '23505') {
-                return interaction.editReply({ embeds: [embedUtil.create().setDescription(`You already have a keymapping named \`${name}\`.`)] });
+                return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(`You already have a keymapping named \`${name}\`.`)] });
             }
             logger.error('createKeymapping failed:', err);
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Failed to create keymapping.')] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('Failed to create keymapping.')] });
         }
     },
 };

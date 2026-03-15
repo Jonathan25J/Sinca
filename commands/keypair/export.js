@@ -1,10 +1,10 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const nodeCrypto         = require('node:crypto');
 const keypairService     = require('../../database/management/services/keypairService');
-const cryptoUtil         = require('../../utils/services/CryptoService');
-const embedUtil          = require('../../utils/factory/EmbedBuilderFactory');
+const cryptoService         = require('../../utils/services/CryptoService');
+const embedBuilderFactory          = require('../../utils/factory/EmbedBuilderFactory');
 const logger             = require('../../logger');
-const commandValidation  = require('../../utils/helpers/CommandValidationHelper');
+const commandValidationHelper  = require('../../utils/helpers/CommandValidationHelper');
 
 
 module.exports = {
@@ -34,16 +34,16 @@ module.exports = {
         const name   = interaction.options.getString('name')?.trim() ?? null;
         const id     = interaction.options.getString('id')?.trim()   ?? null;
 
-        if (!await commandValidation.validateNameOrId(interaction, name, id)) return;
+        if (!await commandValidationHelper.validateNameOrId(interaction, name, id)) return;
 
         const kp = await keypairService.exportKeypair(userId, { name, id });
         if (!kp) {
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Keypair not found.')] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('Keypair not found.')] });
         }
 
         let privDer;
         try {
-            privDer = cryptoUtil._decryptPrivateKey(kp.private_key_enc);
+            privDer = cryptoService._decryptPrivateKey(kp.private_key_enc);
             const pubDer = Buffer.from(kp.public_key, 'base64');
 
             const publicPem  = nodeCrypto.createPublicKey({ key: pubDer,  format: 'der', type: 'spki'  })
@@ -52,7 +52,7 @@ module.exports = {
                 .export({ type: 'pkcs8', format: 'pem' });
 
             return interaction.editReply({
-                embeds: [embedUtil.create()
+                embeds: [embedBuilderFactory.create()
                     .setTitle(`Export: ${kp.name}`)
                     .addFields(
                         { name: 'Public Key',  value: `\`\`\`\n${publicPem}\`\`\`` },
@@ -61,7 +61,7 @@ module.exports = {
             });
         } catch (err) {
             logger.error('exportKeypair failed:', err);
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Failed to export keypair.')] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('Failed to export keypair.')] });
         } finally {
             if (privDer) privDer.fill(0);
         }

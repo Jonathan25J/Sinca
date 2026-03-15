@@ -1,6 +1,6 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const keypairService = require('../../database/management/services/keypairService');
-const embedUtil = require('../../utils/factory/EmbedBuilderFactory');
+const embedBuilderFactory = require('../../utils/factory/EmbedBuilderFactory');
 
 
 module.exports = {
@@ -20,7 +20,7 @@ module.exports = {
         const keypairs = await keypairService.listKeypairs(userId);
 
         if (!keypairs.length) {
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('You have no keypairs yet.')] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('You have no keypairs yet.')] });
         }
 
         const fields = keypairs.map(kp => {
@@ -36,7 +36,7 @@ module.exports = {
         });
 
         return interaction.editReply({
-            embeds: [embedUtil.create()
+            embeds: [embedBuilderFactory.create()
                 .setTitle('Your Keypairs')
                 .addFields(fields)],
         });

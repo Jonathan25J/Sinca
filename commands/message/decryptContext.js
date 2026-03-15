@@ -9,8 +9,8 @@ const {
     InteractionContextType,
 } = require('discord.js');
 const keypairService        = require('../../database/management/services/keypairService');
-const cryptoUtil            = require('../../utils/services/CryptoService');
-const embedUtil             = require('../../utils/factory/EmbedBuilderFactory');
+const cryptoService            = require('../../utils/services/CryptoService');
+const embedBuilderFactory             = require('../../utils/factory/EmbedBuilderFactory');
 const logger                = require('../../logger');
 const messageContextHelper  = require('../../utils/helpers/MessageContextHelper');
 
@@ -34,7 +34,7 @@ module.exports = {
         const embed = interaction.targetMessage.embeds?.[0];
         if (!embed?.description) {
             return interaction.reply({
-                embeds: [embedUtil.create().setDescription('This message does not contain an encrypted payload.')],
+                embeds: [embedBuilderFactory.create().setDescription('This message does not contain an encrypted payload.')],
                 flags: MessageFlags.Ephemeral,
             });
         }
@@ -42,10 +42,10 @@ module.exports = {
         // Validate the payload is parseable before asking for a keypair name.
         // Strip any leading user mention (added by /message encrypt's `user` option).
         try {
-            cryptoUtil.deserializePayload(extractPayload(embed.description));
+            cryptoService.deserializePayload(extractPayload(embed.description));
         } catch {
             return interaction.reply({
-                embeds: [embedUtil.create().setDescription('This message does not contain a valid Sinca encrypted payload.')],
+                embeds: [embedBuilderFactory.create().setDescription('This message does not contain a valid Sinca encrypted payload.')],
                 flags: MessageFlags.Ephemeral,
             });
         }
@@ -76,16 +76,16 @@ module.exports = {
         const embed = targetMessage.embeds?.[0];
         if (!embed?.description) {
             return interaction.editReply({
-                embeds: [embedUtil.create().setDescription('The original message no longer contains an encrypted payload.')],
+                embeds: [embedBuilderFactory.create().setDescription('The original message no longer contains an encrypted payload.')],
             });
         }
 
         let parsed;
         try {
-            parsed = cryptoUtil.deserializePayload(extractPayload(embed.description));
+            parsed = cryptoService.deserializePayload(extractPayload(embed.description));
         } catch {
             return interaction.editReply({
-                embeds: [embedUtil.create().setDescription('Invalid encrypted message format.')],
+                embeds: [embedBuilderFactory.create().setDescription('Invalid encrypted message format.')],
             });
         }
 
@@ -97,7 +97,7 @@ module.exports = {
 
         if (!isRecipient && !isSender) {
             return interaction.editReply({
-                embeds: [embedUtil.create().setDescription(`This message was not encrypted for the \`${keypairName}\` keypair.`)],
+                embeds: [embedBuilderFactory.create().setDescription(`This message was not encrypted for the \`${keypairName}\` keypair.`)],
             });
         }
 
@@ -106,13 +106,13 @@ module.exports = {
         if (!otherKp) return;
 
         try {
-            const plaintext = cryptoUtil.decryptMessage(parsed, ownKp.private_key_enc, !isRecipient);
+            const plaintext = cryptoService.decryptMessage(parsed, ownKp.private_key_enc, !isRecipient);
             return interaction.editReply({
-                embeds: [embedUtil.create().setTitle('Decrypted Message').setDescription(plaintext)],
+                embeds: [embedBuilderFactory.create().setTitle('Decrypted Message').setDescription(plaintext)],
             });
         } catch {
             return interaction.editReply({
-                embeds: [embedUtil.create().setDescription(
+                embeds: [embedBuilderFactory.create().setDescription(
                     'Decryption failed. The message may have been tampered with or the wrong keypair was used.',
                 )],
             });
@@ -138,7 +138,7 @@ async function resolveOtherKeypair(interaction, otherKpId) {
     const otherKp = await keypairService.getKeypairById(otherKpId);
     if (!otherKp) {
         await interaction.editReply({
-            embeds: [embedUtil.create().setDescription("The other party's keypair no longer exists.")],
+            embeds: [embedBuilderFactory.create().setDescription("The other party's keypair no longer exists.")],
         });
     }
     return otherKp ?? null;

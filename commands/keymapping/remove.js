@@ -1,6 +1,6 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const keymappingService = require('../../database/management/services/keymappingService');
-const embedUtil         = require('../../utils/factory/EmbedBuilderFactory');
+const embedBuilderFactory         = require('../../utils/factory/EmbedBuilderFactory');
 
 module.exports = {
     data: new SlashCommandSubcommandBuilder()
@@ -24,6 +24,6 @@ module.exports = {
         const name   = interaction.options.getString('name', true).trim();
 
         const result = await keymappingService.removeKeymapping(userId, name);
-        return interaction.editReply({ embeds: [embedUtil.create().setDescription(result.success ? 'Keymapping removed.' : result.reason)] });
+        return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(result.success ? 'Keymapping removed.' : result.reason)] });
     },
 };

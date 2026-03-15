@@ -1,8 +1,8 @@
 const dbm             = require('../databaseManagement');
-const cryptoUtil      = require('../../../utils/services/CryptoService');
+const cryptoService      = require('../../../utils/services/CryptoService');
 const passwordService = require('./passwordService');
 const logger          = require('../../../logger');
-const constants       = require('../../../utils/helpers/Constants');
+const constantProvisioning       = require('../../../utils/provisioning/ConstantProvisioning');
 
 class KeypairService {
 
@@ -35,7 +35,7 @@ class KeypairService {
             [userId],
         );
         if (rows.length) return;
-        const kp = cryptoUtil.generateKeypair();
+        const kp = cryptoService.generateKeypair();
         await dbm.executeQuery(
             client,
             `INSERT INTO keypair (user_id, name, public_key, private_key_enc, is_default)
@@ -60,7 +60,7 @@ class KeypairService {
             [userId],
         );
         if (!rows.length) {
-            const kp = cryptoUtil.generateKeypair();
+            const kp = cryptoService.generateKeypair();
             await dbm.executeQuery(
                 client,
                 `INSERT INTO keypair (user_id, name, public_key, private_key_enc, is_daily)
@@ -73,7 +73,7 @@ class KeypairService {
         const [existing] = rows;
         const isStale = new Date(existing.created_at).toDateString() !== new Date().toDateString();
         if (isStale) {
-            const kp = cryptoUtil.generateKeypair();
+            const kp = cryptoService.generateKeypair();
             await dbm.executeQuery(
                 client,
                 `UPDATE keypair SET public_key = $1, private_key_enc = $2, created_at = NOW()
@@ -155,10 +155,10 @@ class KeypairService {
      * @throws {Error} If the name is reserved or a DB unique constraint fires.
      */
     async createKeypair(userId, name) {
-        if (constants.RESERVED_NAMES.has(name.toLowerCase())) {
+        if (constantProvisioning.RESERVED_NAMES.has(name.toLowerCase())) {
             throw new Error(`"${name}" is a reserved keypair name.`);
         }
-        const kp = cryptoUtil.generateKeypair();
+        const kp = cryptoService.generateKeypair();
         return dbm.withClient(async (client) => {
             const rows = await dbm.executeQuery(
                 client,
@@ -251,7 +251,7 @@ class KeypairService {
      * @returns {Promise<{success: boolean, reason?: string}>}
      */
     async renameKeypair(userId, { name, id }, newName) {
-        if (constants.RESERVED_NAMES.has(newName.toLowerCase())) {
+        if (constantProvisioning.RESERVED_NAMES.has(newName.toLowerCase())) {
             return { success: false, reason: `"${newName}" is a reserved keypair name.` };
         }
         return dbm.withClient(async (client) => {

@@ -1,6 +1,6 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const keypairService = require('../../database/management/services/keypairService');
-const embedUtil      = require('../../utils/factory/EmbedBuilderFactory');
+const embedBuilderFactory      = require('../../utils/factory/EmbedBuilderFactory');
 const logger         = require('../../logger');
 
 
@@ -30,7 +30,7 @@ module.exports = {
         try {
             const id = await keypairService.createKeypair(userId, name);
             return interaction.editReply({
-                embeds: [embedUtil.create()
+                embeds: [embedBuilderFactory.create()
                     .setTitle('Keypair Created')
                     .addFields(
                         { name: 'Name', value: `${name}`, inline: true },
@@ -39,13 +39,13 @@ module.exports = {
             });
         } catch (err) {
             if (err.code === '23505') {
-                return interaction.editReply({ embeds: [embedUtil.create().setDescription(`You already have a keypair named \`${name}\`.`)] });
+                return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(`You already have a keypair named \`${name}\`.`)] });
             }
             if (err.message.includes('reserved keypair name')) {
-                return interaction.editReply({ embeds: [embedUtil.create().setDescription(err.message)] });
+                return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(err.message)] });
             }
             logger.error('createKeypair failed:', err);
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Failed to create keypair.')] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('Failed to create keypair.')] });
         }
     },
 };

@@ -29,11 +29,11 @@ utils/
     EmbedBuilderFactory.js # EmbedBuilderFactory singleton — pre-colors every embed
   provisioning/
     UserProvisioning.js # UserProvisioning singleton — ensures default & daily keypairs once per calendar day
+    ConstantProvisioning.js        # Shared constants (UUID_RE, RESERVED_NAMES, MAX_PLAINTEXT_LEN)
   helpers/
     CommandValidationHelper.js # Shared slash-command validation helpers (e.g. validateNameOrId)
     InteractionHelper.js       # InteractionHelper singleton — ephemeralWithProcessing HOF
     MessageContextHelper.js    # Shared singleton helper for context menu commands — fetchTargetMessage, resolveKeypairByName
-    Constants.js               # Shared constants (UUID_RE, RESERVED_NAMES, MAX_PLAINTEXT_LEN)
 commands/
   utility/              # Slash command modules (one file per command)
   keypair/
@@ -51,7 +51,6 @@ commands/
     encrypt.js          # /message encrypt — { data, execute }
     decrypt.js          # /message decrypt — { data, execute }
     decryptContext.js   # "Decrypt Message" context menu — { data, execute, handleModal }
-    encryptContext.js   # "Encrypt Message" context menu — { data, execute, handleModal }
   keymapping/
     keymapping.js       # /keymapping parent — mounts subcommands, dispatches via switch
     create.js           # /keymapping create  — { data, execute }
@@ -96,7 +95,7 @@ database/
 | `CommandValidationHelper.js` | Singleton exposing shared validation helpers for slash commands. `validateNameOrId(interaction, name, id)` checks mutual exclusivity, sends an error embed if invalid, and returns a boolean. |
 | `InteractionHelper.js` | InteractionHelper singleton. `ephemeralWithProcessing(interaction, followUpOptions)` replaces a non-ephemeral deferred reply with a short marker, deletes it, then sends an ephemeral follow-up. |
 | `MessageContextHelper.js` | Shared singleton helper for context menu commands. `fetchTargetMessage` fetches the source message from a channel. `resolveKeypairByName` looks up a keypair by name and replies with an error embed on failure. |
-| `Constants.js` | Singleton holding shared constants: `UUID_RE`, `RESERVED_NAMES`, `MAX_PLAINTEXT_LEN`. |
+| `Constants.js` | Singleton holding shared constants: `UUID_RE`, `RESERVED_NAMES`, `MAX_PLAINTEXT_LEN`. Lives in `utils/provisioning/`. |
 | `databaseManagement.js` | Holds a `pg.Pool` singleton, exposes `executeQuery`, `pool`, `withClient`, and `withTransaction`. `withClient(fn)` acquires a pool client, passes it to `fn`, then releases it in `finally`. `withTransaction(fn)` additionally wraps `fn` in BEGIN/COMMIT with automatic ROLLBACK on error. |
 | `userService.js` | Singleton service wrapping CRUD operations on the `discord_user` table. Each method acquires its own client via `withClient`. |
 | `keypairService.js` | Manages EC keypairs. `provisionUserKeypairs(userId)` idempotently upserts the user row, provisions a permanent default keypair, and rotates the daily keypair — all in a single transaction. Provides create/list/remove/rename/lookup/share/import operations via `withClient`. Internally uses `_findUserKeypair(client, userId, selector)` and `_guardMutableKeypair(client, userId, selector, action)` helpers to centralise lookup and default/daily guard logic. Keypairs have a single UUID primary key; imported keypairs get a fresh UUID but carry the original keypair's UUID in `share_id`, allowing decryption of messages encrypted to the original ID. `getKeypairById(id)` looks up any keypair row by UUID; callers enforce ownership constraints via the returned `user_id` field. |
@@ -132,7 +131,7 @@ database/
 - `keypairService.js` depends on `utils/services/CryptoService.js` for keypair generation.
 - `utils/provisioning/UserProvisioning.js` depends on `keypairService.js` and is consumed only by `events/interactionCreate.js`.
 - `utils/helpers/CommandValidationHelper.js` depends on `utils/factory/EmbedBuilderFactory.js` and is consumed by keypair and keymapping subcommands that accept name/id options.
-- `utils/helpers/MessageContextHelper.js` depends on `utils/factory/EmbedBuilderFactory.js` and `keypairService.js`; consumed by `encryptContext.js` and `decryptContext.js`.
+- `utils/helpers/MessageContextHelper.js` depends on `utils/factory/EmbedBuilderFactory.js` and `keypairService.js`; consumed by `decryptContext.js`.
 - `index.js` dynamically imports everything under `commands/` and `events/` at startup.
 
 ### External
@@ -161,7 +160,7 @@ database/
 
 - **Event-driven**: The bot reacts to Discord gateway events. Command execution is driven by the `interactionCreate` event.
 - **Command pattern**: Each subcommand is a self-contained module exporting `{ data: SlashCommandSubcommandBuilder, execute }`. Parent command files mount subcommands via `.addSubcommand(cmd.data)` and dispatch with a `switch` on `getSubcommand()`. Commands are dynamically discovered and registered in a `Collection` at startup.
-- **Singleton services**: All service and utility classes export a pre-instantiated singleton (e.g. `keypairService`, `userService`, `commandValidation`, `interactionHelper`, `userProvisioning`).
+- **Singleton services**: All service and utility classes export a pre-instantiated singleton (e.g. `keypairService`, `userService`, `commandValidationHelper`, `interactionHelper`, `userProvisioning`).
 - **Centralized provisioning middleware**: `userProvisioning.ensureProvisioned(userId)` runs once per interaction in `interactionCreate.js`, covering all command types and modals. Individual commands never call `provisionUserKeypairs` directly. The middleware uses a date-keyed in-memory cache so only the first interaction per user per calendar day hits the database.
 
 ---

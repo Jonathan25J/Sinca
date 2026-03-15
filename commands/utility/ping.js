@@ -1,5 +1,5 @@
 const { SlashCommandBuilder } = require('discord.js');
-const embedUtil = require('../../utils/factory/EmbedBuilderFactory');
+const embedBuilderFactory = require('../../utils/factory/EmbedBuilderFactory');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -7,6 +7,6 @@ module.exports = {
         .setDescription('Replies with Pong!')
         .setDMPermission(true),
     async execute(interaction) {
-        await interaction.reply({ embeds: [embedUtil.create().setDescription('Pong!')] });
+        await interaction.reply({ embeds: [embedBuilderFactory.create().setDescription('Pong!')] });
     },
 };

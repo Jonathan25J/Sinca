@@ -1,7 +1,7 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const keypairService = require('../../database/management/services/keypairService');
-const cryptoUtil     = require('../../utils/services/CryptoService');
-const embedUtil      = require('../../utils/factory/EmbedBuilderFactory');
+const cryptoService     = require('../../utils/services/CryptoService');
+const embedBuilderFactory      = require('../../utils/factory/EmbedBuilderFactory');
 
 
 module.exports = {
@@ -33,38 +33,38 @@ module.exports = {
 
         let parsed;
         try {
-            parsed = cryptoUtil.deserializePayload(content);
+            parsed = cryptoService.deserializePayload(content);
         } catch {
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Invalid encrypted message format.')] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('Invalid encrypted message format.')] });
         }
 
         const ownKp = await keypairService.getKeypairByName(userId, keypairName);
         if (!ownKp) {
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription(`You don't have a keypair named \`${keypairName}\`.`)] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(`You don't have a keypair named \`${keypairName}\`.`)] });
         }
 
         const isRecipient = parsed.r === ownKp.id || (ownKp.share_id && parsed.r === ownKp.share_id);
         const isSender    = parsed.s === ownKp.id;
 
         if (!isRecipient && !isSender) {
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription(`This message was not encrypted for the \`${keypairName}\` keypair.`)] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(`This message was not encrypted for the \`${keypairName}\` keypair.`)] });
         }
 
         const otherKpId = isRecipient ? parsed.s : parsed.r;
         const otherKp   = await keypairService.getKeypairById(otherKpId);
         if (!otherKp) {
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription("The other party's keypair no longer exists.")] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription("The other party's keypair no longer exists.")] });
         }
 
         try {
-            const plaintext = cryptoUtil.decryptMessage(
+            const plaintext = cryptoService.decryptMessage(
                 parsed,
                 ownKp.private_key_enc,
                 !isRecipient,
             );
-            return interaction.editReply({ embeds: [embedUtil.create().setTitle('Decrypted Message').setDescription(plaintext)] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setTitle('Decrypted Message').setDescription(plaintext)] });
         } catch {
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription(
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(
                 'Decryption failed. The message may have been tampered with or the wrong keypair was used.',
             )] });
         }

@@ -1,7 +1,7 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const keypairService     = require('../../database/management/services/keypairService');
-const embedUtil          = require('../../utils/factory/EmbedBuilderFactory');
-const commandValidation  = require('../../utils/helpers/CommandValidationHelper');
+const embedBuilderFactory          = require('../../utils/factory/EmbedBuilderFactory');
+const commandValidationHelper  = require('../../utils/helpers/CommandValidationHelper');
 
 
 module.exports = {
@@ -40,15 +40,15 @@ module.exports = {
         const name    = interaction.options.getString('name')?.trim() ?? null;
         const id      = interaction.options.getString('id')?.trim()   ?? null;
 
-        if (!await commandValidation.validateNameOrId(interaction, name, id)) return;
+        if (!await commandValidationHelper.validateNameOrId(interaction, name, id)) return;
 
         const result = await keypairService.renameKeypair(userId, { name, id }, newName);
         if (!result.success) {
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription(result.reason)] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(result.reason)] });
         }
 
         return interaction.editReply({
-            embeds: [embedUtil.create()
+            embeds: [embedBuilderFactory.create()
                 .setTitle('Keypair Renamed')
                 .addFields(
                     { name: 'New name', value: newName, inline: true },

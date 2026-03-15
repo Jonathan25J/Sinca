@@ -1,44 +1,39 @@
 # Code Quality Rules
 
-## Core Principles
+## Mindset
 
 - **Simplicity First**: Make every change as simple as possible. Impact minimal code.
-- **No Laziness**: Find root causes. No temporary fixes. Senior developer standards.
+- **Find root causes**: No temporary fixes. If something is broken, understand why — don't paper over it.
 - **Minimal Impact**: Changes should only touch what's necessary. Avoid introducing bugs.
 
-## Before Making Changes
+## Understanding Before Writing
+
 - **Understand the full task before writing any code**: Trace through all related code paths — commands, utilities, services, and the data flow between them — to understand the complete scope of the change. Never assume a single file is self-contained.
-- Read every file that interacts with the area being changed before touching it
-- Consider side effects on callers, downstream consumers, and data contracts (e.g. payload shapes, function signatures)
-- If a change touches a shared utility (e.g. `crypto.js`), identify all call sites and verify they are updated consistently
+- Read every file that interacts with the area being changed before touching it.
+- Consider side effects on callers, downstream consumers, and data contracts (e.g. payload shapes, function signatures).
+- If a change touches a shared utility, identify all call sites and verify they are updated consistently.
 
-## Update Old Code
-- **When a new pattern or convention is introduced, update all existing code to match it in the same pass**: Do not leave old-style code untouched simply because it wasn't the direct subject of the change. If you fix how constants are imported, fix every file that still imports them the old way. If a method signature is simplified, update every call site.
+## Uniformity
+
+- **Look at related code before making changes**: Before implementing anything, read the files that use or are used by the area being changed. Understand how similar things are done and follow the same patterns.
+- **When a new pattern or convention is introduced, update all existing code to match it in the same pass**: Do not leave old-style code untouched simply because it wasn't the direct subject of the change.
 - This applies to: import style, method signatures, naming conventions, and any shared utility usage.
+- If a method signature changes, find every call site before writing any code and update them all in the same pass.
+- If you find yourself inventing a new pattern, ask: "Is there already a convention for this in the project?" — if yes, follow it.
 
-## Control
-
-- Diff behavior between main and your changes when relevant.
-- Ask yourself: "Would a staff engineer approve this?"
-
-## Elegance
+## Code Quality
 
 - For non-trivial changes: pause and ask "Is there a more elegant way?"
 - If a fix feels hacky: "Knowing everything I know now, implement the elegant solution."
 - Skip this for simple, obvious fixes — don't over-engineer.
-- Challenge your own work before presenting it.
+- Diff behavior between main and your changes when relevant.
+- Ask yourself: "Would a staff engineer approve this?" — and challenge your own work before presenting it.
 
-## Bugs
+## Bug Handling
 
 - When given a bug report: just fix it. Don't ask for hand-holding.
 - Point at logs, errors, failing tests — then resolve them.
 - Zero context switching required from the user.
-
-## Consistency
-
-- **Look at related code before making changes**: Before implementing anything, read the files that use or are used by the area being changed. Understand how similar things are done in the codebase and follow the same patterns.
-- If a method signature changes, find every call site before writing any code and update them all in the same pass.
-- If you find yourself inventing a new pattern, ask: "Is there already a convention for this in the project?" — if yes, follow it.
 
 ## Method Design
 
@@ -53,7 +48,8 @@
 - Private helpers (module-level `async function`) must at minimum have a one-line doc comment.
 
 ## Preserving Existing Functionality
-- **Never remove or change existing functionality without explicit user approval**
-- If a new feature requires changing how an existing feature works, **ask first** before implementing
-- Implementing a new requirement does not grant permission to simplify, remove, or alter adjacent behaviour
-- When in doubt, keep the old behaviour and add the new behaviour alongside it
+
+- **Never remove or change existing functionality without explicit user approval**.
+- If a new feature requires changing how an existing feature works, **ask first** before implementing.
+- Implementing a new requirement does not grant permission to simplify, remove, or alter adjacent behaviour.
+- When in doubt, keep the old behaviour and add the new behaviour alongside it.
