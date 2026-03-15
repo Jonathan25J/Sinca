@@ -60,7 +60,7 @@ module.exports = {
         }
 
         await interaction.deleteReply();
-        return interaction.channel.send({ embeds: [buildReplyEmbed(user, mentionUser, payload, isSelfEncrypt)] });
+        return interaction.followUp({ embeds: [buildReplyEmbed(user, mentionUser, payload, isSelfEncrypt)] });
     },
 };
 
