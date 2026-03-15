@@ -1,7 +1,8 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const keypairService = require('../../database/management/services/keypairService');
-const embedUtil      = require('../../utils/embedBuilder');
+const embedUtil      = require('../../utils/factory/EmbedBuilderFactory');
 const logger         = require('../../logger');
+
 
 module.exports = {
     data: new SlashCommandSubcommandBuilder()
@@ -15,18 +16,16 @@ module.exports = {
             .setMaxLength(100),
         ),
 
+    /**
+     * Creates a new named keypair for the invoking user.
+     *
+     * @param {import('discord.js').ChatInputCommandInteraction} interaction
+     */
     async execute(interaction) {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
         const userId = interaction.user.id;
         const name   = interaction.options.getString('name', true).trim();
-
-        try {
-            await keypairService.provisionUserKeypairs(userId);
-        } catch (err) {
-            logger.error('provisionUserKeypairs failed:', err);
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Failed to initialize your keypairs. Please try again.')] });
-        }
 
         try {
             const id = await keypairService.createKeypair(userId, name);

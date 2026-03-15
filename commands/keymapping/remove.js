@@ -1,8 +1,6 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
-const keypairService    = require('../../database/management/services/keypairService');
 const keymappingService = require('../../database/management/services/keymappingService');
-const embedUtil         = require('../../utils/embedBuilder');
-const logger            = require('../../logger');
+const embedUtil         = require('../../utils/factory/EmbedBuilderFactory');
 
 module.exports = {
     data: new SlashCommandSubcommandBuilder()
@@ -14,18 +12,16 @@ module.exports = {
             .setRequired(true),
         ),
 
+    /**
+     * Removes a keymapping by its alias name.
+     *
+     * @param {import('discord.js').ChatInputCommandInteraction} interaction
+     */
     async execute(interaction) {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
         const userId = interaction.user.id;
         const name   = interaction.options.getString('name', true).trim();
-
-        try {
-            await keypairService.provisionUserKeypairs(userId);
-        } catch (err) {
-            logger.error('provisionUserKeypairs failed:', err);
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Failed to initialize your keypairs. Please try again.')] });
-        }
 
         const result = await keymappingService.removeKeymapping(userId, name);
         return interaction.editReply({ embeds: [embedUtil.create().setDescription(result.success ? 'Keymapping removed.' : result.reason)] });

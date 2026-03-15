@@ -1,5 +1,6 @@
 const { Events, MessageFlags } = require('discord.js');
-const logger = require('../logger');
+const logger            = require('../logger');
+const userProvisioning  = require('../utils/provisioning/UserProvisioning');
 
 const decryptContext = require('../commands/message/decryptContext');
 
@@ -9,6 +10,11 @@ const DECRYPT_MODAL_PREFIX = 'sinca-decrypt';
 module.exports = {
 	name: Events.InteractionCreate,
 	async execute(interaction) {
+        // Provision the user's default & daily keypairs once per calendar day.
+        // Runs for every interaction type (commands, modals, etc.) so commands
+        // never need to call provisionUserKeypairs themselves.
+        await provisionUser(interaction.user.id);
+
         if (interaction.isModalSubmit()) {
             await handleModalSubmit(interaction);
             return;
@@ -36,6 +42,21 @@ module.exports = {
 		}
 	},
 };
+
+/**
+ * Silently provisions the user's keypairs. Errors are logged but never
+ * propagated — a provisioning failure must not prevent the command from
+ * running (the command itself will surface a relevant error if needed).
+ *
+ * @param {string} userId - The Discord user snowflake ID.
+ */
+async function provisionUser(userId) {
+    try {
+        await userProvisioning.ensureProvisioned(userId);
+    } catch (err) {
+        logger.error('User provisioning failed:', err);
+    }
+}
 
 /**
  * Routes a modal submit interaction to the correct command handler based on

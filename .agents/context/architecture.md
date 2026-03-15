@@ -23,8 +23,17 @@ index.js                  # Application entry point — bootstraps client, comma
 deploy-commands.js        # CLI utility — registers slash commands with the Discord API
 logger.js                 # Shared Winston logger instance
 utils/
-  crypto.js             # ECDH key generation, AES-256-GCM encrypt/decrypt, payload serialization
-  embedBuilder.js       # EmbedBuilderFactory singleton — pre-colors every embed
+  services/
+    CryptoService.js    # CryptoService singleton — ECDH key generation, AES-256-GCM encrypt/decrypt, payload serialization
+  factory/
+    EmbedBuilderFactory.js # EmbedBuilderFactory singleton — pre-colors every embed
+  provisioning/
+    UserProvisioning.js # UserProvisioning singleton — ensures default & daily keypairs once per calendar day
+  helpers/
+    CommandValidationHelper.js # Shared slash-command validation helpers (e.g. validateNameOrId)
+    InteractionHelper.js       # InteractionHelper singleton — ephemeralWithProcessing HOF
+    MessageContextHelper.js    # Shared singleton helper for context menu commands — fetchTargetMessage, resolveKeypairByName
+    Constants.js               # Shared constants (UUID_RE, RESERVED_NAMES, MAX_PLAINTEXT_LEN)
 commands/
   utility/              # Slash command modules (one file per command)
   keypair/
@@ -33,13 +42,16 @@ commands/
     list.js             # /keypair list    — { data, execute }
     remove.js           # /keypair remove  — { data, execute }
     edit.js             # /keypair edit    — { data, execute } (rename a keypair)
+    export.js           # /keypair export  — { data, execute }
+    import.js           # /keypair import  — { data, execute }
+    share.js            # /keypair share   — { data, execute }
+    stopShare.js        # /keypair stopshare — { data, execute }
   message/
     message.js          # /message parent — mounts subcommands, dispatches via switch
     encrypt.js          # /message encrypt — { data, execute }
     decrypt.js          # /message decrypt — { data, execute }
     decryptContext.js   # "Decrypt Message" context menu — { data, execute, handleModal }
     encryptContext.js   # "Encrypt Message" context menu — { data, execute, handleModal }
-    messageContextHelper.js # Shared singleton helper for context menu commands — fetchTargetMessage, resolveKeypairByName
   keymapping/
     keymapping.js       # /keymapping parent — mounts subcommands, dispatches via switch
     create.js           # /keymapping create  — { data, execute }
@@ -47,7 +59,7 @@ commands/
     remove.js           # /keymapping remove  — { data, execute }
 events/
   ready.js              # Discord event handlers (one file per event)
-  interactionCreate.js  # Routes slash command interactions to their handler; routes decrypt and encrypt modals
+  interactionCreate.js  # Routes interactions to handlers; runs provisioning middleware before dispatch
 database/
   management/
     databaseManagement.js # pg.Pool singleton, executeQuery, withClient, withTransaction HOFs
@@ -78,9 +90,16 @@ database/
 | `index.js` | Bootstraps the discord.js `Client`, dynamically loads commands from `commands/` and event handlers from `events/`, then logs in. |
 | `deploy-commands.js` | Standalone CLI script — reads the same `commands/` directory and registers all slash commands with Discord via the REST API. Run separately before or after deployment. |
 | `logger.js` | Shared singleton logger (Winston). All modules import this directly. |
+| `CryptoService.js` | Pure utility: ECDH P-256 keypair generation, ECIES hybrid message encryption (ephemeral keypair + dual wrapped session key for sender and recipient, providing forward secrecy), AES-256-GCM with AAD (ephemeral public key bound to all GCM operations), sensitive buffer zeroing, private-key at-rest encryption via `KEY_ENCRYPTION_KEY`, and payload serialization (v3).
+| `EmbedBuilderFactory.js` | Singleton factory. `create()` returns a new `EmbedBuilder` pre-configured with the bot's default colour. |
+| `UserProvisioning.js` | Singleton called once per interaction in `interactionCreate.js`. Maintains an in-memory `Map<userId, dateString>` cache; on first call each calendar day it invokes `keypairService.provisionUserKeypairs(userId)` to ensure default and daily keypairs exist, then caches the result so subsequent interactions skip the database round-trip. |
+| `CommandValidationHelper.js` | Singleton exposing shared validation helpers for slash commands. `validateNameOrId(interaction, name, id)` checks mutual exclusivity, sends an error embed if invalid, and returns a boolean. |
+| `InteractionHelper.js` | InteractionHelper singleton. `ephemeralWithProcessing(interaction, followUpOptions)` replaces a non-ephemeral deferred reply with a short marker, deletes it, then sends an ephemeral follow-up. |
+| `MessageContextHelper.js` | Shared singleton helper for context menu commands. `fetchTargetMessage` fetches the source message from a channel. `resolveKeypairByName` looks up a keypair by name and replies with an error embed on failure. |
+| `Constants.js` | Singleton holding shared constants: `UUID_RE`, `RESERVED_NAMES`, `MAX_PLAINTEXT_LEN`. |
 | `databaseManagement.js` | Holds a `pg.Pool` singleton, exposes `executeQuery`, `pool`, `withClient`, and `withTransaction`. `withClient(fn)` acquires a pool client, passes it to `fn`, then releases it in `finally`. `withTransaction(fn)` additionally wraps `fn` in BEGIN/COMMIT with automatic ROLLBACK on error. |
 | `userService.js` | Singleton service wrapping CRUD operations on the `discord_user` table. Each method acquires its own client via `withClient`. |
-| `keypairService.js` | Manages EC keypairs. `provisionUserKeypairs(userId)` idempotently upserts the user row, provisions a permanent default keypair, and rotates the daily keypair — all in a single transaction. Provides create/list/remove/rename/lookup/share/import operations via `withClient`. Keypairs have a single UUID primary key; imported keypairs get a fresh UUID but carry the original keypair's UUID in `share_id`, allowing decryption of messages encrypted to the original ID. `getKeypairById(id)` looks up any keypair row by UUID; callers enforce ownership constraints via the returned `user_id` field. |
+| `keypairService.js` | Manages EC keypairs. `provisionUserKeypairs(userId)` idempotently upserts the user row, provisions a permanent default keypair, and rotates the daily keypair — all in a single transaction. Provides create/list/remove/rename/lookup/share/import operations via `withClient`. Internally uses `_findUserKeypair(client, userId, selector)` and `_guardMutableKeypair(client, userId, selector, action)` helpers to centralise lookup and default/daily guard logic. Keypairs have a single UUID primary key; imported keypairs get a fresh UUID but carry the original keypair's UUID in `share_id`, allowing decryption of messages encrypted to the original ID. `getKeypairById(id)` looks up any keypair row by UUID; callers enforce ownership constraints via the returned `user_id` field. |
 | `keymappingService.js` | Manages user-defined keymappings (name → recipient keypair UUID). Provides create/list/remove/lookup operations via `withClient`. |
 | `passwordService.js` | Singleton scrypt helper. `hashPassword(password)` generates a salted hash; `verifyPassword(password, stored)` does a timing-safe comparison. Used by `keypairService` for keypair sharing. |
 | `crypto.js` | Pure utility module: ECDH P-256 keypair generation, ECIES hybrid message encryption (ephemeral keypair + dual wrapped session key for sender and recipient, providing forward secrecy), AES-256-GCM with AAD (ephemeral public key bound to all GCM operations), sensitive buffer zeroing, private-key at-rest encryption via `KEY_ENCRYPTION_KEY`, and payload serialization (v3).
@@ -110,10 +129,10 @@ database/
 ### Internal
 - All modules depend on `logger.js` for logging.
 - `userService.js`, `keypairService.js`, and `keymappingService.js` depend on `databaseManagement.js`.
-- `keypairService.js` depends on `utils/crypto.js` for keypair generation.
-- `commands/message/encryptContext.js` and `decryptContext.js` share `commands/message/messageContextHelper.js` for common fetch/resolve logic.
-- `commands/message/encryptContext.js` and `decryptContext.js` share `commands/message/messageContextHelper.js` for common fetch/resolve logic.
-- `commands/message/decrypt.js` and `commands/message/decryptContext.js` depend on `keypairService.js` and `utils/crypto.js`.
+- `keypairService.js` depends on `utils/services/CryptoService.js` for keypair generation.
+- `utils/provisioning/UserProvisioning.js` depends on `keypairService.js` and is consumed only by `events/interactionCreate.js`.
+- `utils/helpers/CommandValidationHelper.js` depends on `utils/factory/EmbedBuilderFactory.js` and is consumed by keypair and keymapping subcommands that accept name/id options.
+- `utils/helpers/MessageContextHelper.js` depends on `utils/factory/EmbedBuilderFactory.js` and `keypairService.js`; consumed by `encryptContext.js` and `decryptContext.js`.
 - `index.js` dynamically imports everything under `commands/` and `events/` at startup.
 
 ### External
@@ -142,10 +161,8 @@ database/
 
 - **Event-driven**: The bot reacts to Discord gateway events. Command execution is driven by the `interactionCreate` event.
 - **Command pattern**: Each subcommand is a self-contained module exporting `{ data: SlashCommandSubcommandBuilder, execute }`. Parent command files mount subcommands via `.addSubcommand(cmd.data)` and dispatch with a `switch` on `getSubcommand()`. Commands are dynamically discovered and registered in a `Collection` at startup.
-- **Decorator / Higher-order function**: `connectionHandling` is available on `databaseManagement.js` but all service methods manage clients internally via `withClient` or `withTransaction`.
-- **Singleton services**: `userService` is exported as a pre-instantiated singleton.
-- **Lazy provisioning**: `keypairService.provisionUserKeypairs(userId)` is called at the start of every cryptographic command, idempotently provisioning the user's default and daily keypairs within a single transaction.
-- **Ephemeral replies**: Keypair management and message decryption replies are ephemeral; only the encrypted ciphertext output from `/message encrypt` is visible to the channel.
+- **Singleton services**: All service and utility classes export a pre-instantiated singleton (e.g. `keypairService`, `userService`, `commandValidation`, `interactionHelper`, `userProvisioning`).
+- **Centralized provisioning middleware**: `userProvisioning.ensureProvisioned(userId)` runs once per interaction in `interactionCreate.js`, covering all command types and modals. Individual commands never call `provisionUserKeypairs` directly. The middleware uses a date-keyed in-memory cache so only the first interaction per user per calendar day hits the database.
 
 ---
 

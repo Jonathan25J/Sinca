@@ -1,26 +1,21 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
-const keypairService    = require('../../database/management/services/keypairService');
 const keymappingService = require('../../database/management/services/keymappingService');
-const embedUtil         = require('../../utils/embedBuilder');
-const logger            = require('../../logger');
+const embedUtil         = require('../../utils/factory/EmbedBuilderFactory');
 
 module.exports = {
     data: new SlashCommandSubcommandBuilder()
         .setName('list')
         .setDescription('List your keymappings'),
 
+    /**
+     * Lists all keymappings belonging to the invoking user.
+     *
+     * @param {import('discord.js').ChatInputCommandInteraction} interaction
+     */
     async execute(interaction) {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
         const userId = interaction.user.id;
-
-        try {
-            await keypairService.provisionUserKeypairs(userId);
-        } catch (err) {
-            logger.error('provisionUserKeypairs failed:', err);
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Failed to initialize your keypairs. Please try again.')] });
-        }
-
         const mappings = await keymappingService.listKeymappings(userId);
 
         if (!mappings.length) {

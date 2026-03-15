@@ -1,8 +1,8 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const keypairService = require('../../database/management/services/keypairService');
-const cryptoUtil     = require('../../utils/crypto');
-const embedUtil      = require('../../utils/embedBuilder');
-const logger         = require('../../logger');
+const cryptoUtil     = require('../../utils/services/CryptoService');
+const embedUtil      = require('../../utils/factory/EmbedBuilderFactory');
+
 
 module.exports = {
     data: new SlashCommandSubcommandBuilder()
@@ -19,6 +19,11 @@ module.exports = {
             .setRequired(true),
         ),
 
+    /**
+     * Decrypts an encrypted message payload using the named keypair.
+     *
+     * @param {import('discord.js').ChatInputCommandInteraction} interaction
+     */
     async execute(interaction) {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
@@ -31,13 +36,6 @@ module.exports = {
             parsed = cryptoUtil.deserializePayload(content);
         } catch {
             return interaction.editReply({ embeds: [embedUtil.create().setDescription('Invalid encrypted message format.')] });
-        }
-
-        try {
-            await keypairService.provisionUserKeypairs(userId);
-        } catch (err) {
-            logger.error('provisionUserKeypairs failed:', err);
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Failed to initialize your keypairs.')] });
         }
 
         const ownKp = await keypairService.getKeypairByName(userId, keypairName);

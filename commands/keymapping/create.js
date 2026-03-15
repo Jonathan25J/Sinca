@@ -1,9 +1,9 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
-const keypairService = require('../../database/management/services/keypairService');
+const keypairService    = require('../../database/management/services/keypairService');
 const keymappingService = require('../../database/management/services/keymappingService');
-const embedUtil = require('../../utils/embedBuilder');
-const logger = require('../../logger');
-const constants = require('../../utils/constants');
+const embedUtil         = require('../../utils/factory/EmbedBuilderFactory');
+const logger            = require('../../logger');
+const constants         = require('../../utils/helpers/Constants');
 
 module.exports = {
     data: new SlashCommandSubcommandBuilder()
@@ -22,22 +22,20 @@ module.exports = {
             .setRequired(true),
         ),
 
+    /**
+     * Creates a keymapping that aliases a name to a recipient keypair ID.
+     *
+     * @param {import('discord.js').ChatInputCommandInteraction} interaction
+     */
     async execute(interaction) {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-        const userId = interaction.user.id;
-        const name = interaction.options.getString('name', true).trim();
+        const userId    = interaction.user.id;
+        const name      = interaction.options.getString('name', true).trim();
         const keypairId = interaction.options.getString('keypair_id', true).trim();
 
         if (!constants.UUID_RE.test(keypairId)) {
             return interaction.editReply({ embeds: [embedUtil.create().setDescription('Invalid keypair ID format.')] });
-        }
-
-        try {
-            await keypairService.provisionUserKeypairs(userId);
-        } catch (err) {
-            logger.error('provisionUserKeypairs failed:', err);
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Failed to initialize your keypairs. Please try again.')] });
         }
 
         const targetKp = await keypairService.getKeypairById(keypairId);

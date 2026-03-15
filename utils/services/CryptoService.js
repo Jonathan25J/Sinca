@@ -2,7 +2,7 @@ const crypto = require('node:crypto');
 require('dotenv').config();
 
 /**
- * CryptoUtil — hybrid encryption for Sinca.
+ * CryptoService — hybrid encryption for Sinca.
  *
  * ## Why hybrid encryption?
  * Asymmetric algorithms (like RSA or ECDH alone) are slow for large payloads.
@@ -61,7 +61,7 @@ require('dotenv').config();
  * - `serializePayload()`  — assembles v3 JSON object and base64-encodes it.
  * - `deserializePayload()`— base64-decodes and parses; returns structured object.
  */
-class CryptoUtil {
+class CryptoService {
 
     /**
      * Lazily load and cache the 32-byte key-encryption key.
@@ -406,4 +406,4 @@ class CryptoUtil {
     }
 }
 
-module.exports = new CryptoUtil();
+module.exports = new CryptoService();

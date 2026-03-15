@@ -1,5 +1,5 @@
 const { SlashCommandBuilder } = require('discord.js');
-const embedUtil = require('../../utils/embedBuilder');
+const embedUtil = require('../../utils/factory/EmbedBuilderFactory');
 
 module.exports = {
     data: new SlashCommandBuilder()

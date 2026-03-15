@@ -1,9 +1,11 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
-const nodeCrypto     = require('node:crypto');
-const keypairService = require('../../database/management/services/keypairService');
-const cryptoUtil     = require('../../utils/crypto');
-const embedUtil      = require('../../utils/embedBuilder');
-const logger         = require('../../logger');
+const nodeCrypto         = require('node:crypto');
+const keypairService     = require('../../database/management/services/keypairService');
+const cryptoUtil         = require('../../utils/services/CryptoService');
+const embedUtil          = require('../../utils/factory/EmbedBuilderFactory');
+const logger             = require('../../logger');
+const commandValidation  = require('../../utils/helpers/CommandValidationHelper');
+
 
 module.exports = {
     data: new SlashCommandSubcommandBuilder()
@@ -20,6 +22,11 @@ module.exports = {
             .setRequired(false),
         ),
 
+    /**
+     * Exports the raw PEM-encoded public and private key for a keypair.
+     *
+     * @param {import('discord.js').ChatInputCommandInteraction} interaction
+     */
     async execute(interaction) {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
@@ -27,19 +34,7 @@ module.exports = {
         const name   = interaction.options.getString('name')?.trim() ?? null;
         const id     = interaction.options.getString('id')?.trim()   ?? null;
 
-        if (!name && !id) {
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Provide either a `name` or an `id`.')] });
-        }
-        if (name && id) {
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Provide only one of `name` or `id`, not both.')] });
-        }
-
-        try {
-            await keypairService.provisionUserKeypairs(userId);
-        } catch (err) {
-            logger.error('provisionUserKeypairs failed:', err);
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Failed to initialize your keypairs.')] });
-        }
+        if (!await commandValidation.validateNameOrId(interaction, name, id)) return;
 
         const kp = await keypairService.exportKeypair(userId, { name, id });
         if (!kp) {

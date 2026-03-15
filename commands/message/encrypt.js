@@ -1,11 +1,11 @@
 const { SlashCommandSubcommandBuilder } = require('discord.js');
 const keypairService    = require('../../database/management/services/keypairService');
 const keymappingService = require('../../database/management/services/keymappingService');
-const cryptoUtil        = require('../../utils/crypto');
-const embedUtil         = require('../../utils/embedBuilder');
+const cryptoUtil        = require('../../utils/services/CryptoService');
+const embedUtil         = require('../../utils/factory/EmbedBuilderFactory');
 const logger            = require('../../logger');
-const interactionHelper = require('../../utils/interactionHelper');
-const constants         = require('../../utils/constants');
+const interactionHelper = require('../../utils/helpers/InteractionHelper');
+const constants         = require('../../utils/helpers/Constants');
 
 module.exports = {
     data: new SlashCommandSubcommandBuilder()
@@ -63,21 +63,17 @@ module.exports = {
     },
 };
 
+/**
+ * Resolve the sender's keypair by name. Returns null (after replying with
+ * an error) if the keypair does not exist.
+ */
 async function resolveSenderKeypair(interaction, userId, keypairName) {
-    try {
-        await keypairService.provisionUserKeypairs(userId);
-    } catch (err) {
-        logger.error('provisionUserKeypairs failed:', err);
-        await interactionHelper.ephemeralWithProcessing(interaction, { embeds: [embedUtil.create().setDescription('Failed to initialize your keypairs.')] });
-        return null;
-    }
-
     const senderKp = await keypairService.getKeypairByName(userId, keypairName);
     if (!senderKp) {
         await interactionHelper.ephemeralWithProcessing(interaction, { embeds: [embedUtil.create().setDescription(`You don't have a keypair named \`${keypairName}\`.`)] });
         return null;
     }
-    return senderKp ?? null;
+    return senderKp;
 }
 
 async function resolveTargetKeypairId(interaction, userId, targetValue) {

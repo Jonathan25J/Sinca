@@ -1,11 +1,18 @@
 const dbm             = require('../databaseManagement');
-const cryptoUtil      = require('../../../utils/crypto');
+const cryptoUtil      = require('../../../utils/services/CryptoService');
 const passwordService = require('./passwordService');
 const logger          = require('../../../logger');
-const constants       = require('../../../utils/constants');
+const constants       = require('../../../utils/helpers/Constants');
 
 class KeypairService {
 
+    /**
+     * Insert a discord_user row if it does not already exist.
+     *
+     * @param {import('pg').PoolClient} client - Active database client.
+     * @param {string} userId - The Discord user snowflake ID.
+     * @returns {Promise<void>}
+     */
     async _upsertUser(client, userId) {
         await dbm.executeQuery(
             client,
@@ -14,6 +21,13 @@ class KeypairService {
         );
     }
 
+    /**
+     * Create the permanent default keypair for a user if it does not exist.
+     *
+     * @param {import('pg').PoolClient} client - Active database client.
+     * @param {string} userId - The Discord user snowflake ID.
+     * @returns {Promise<void>}
+     */
     async _provisionDefaultKeypair(client, userId) {
         const rows = await dbm.executeQuery(
             client,
@@ -31,6 +45,14 @@ class KeypairService {
         logger.debug(`Created default keypair for user ${userId}`);
     }
 
+    /**
+     * Create or rotate the daily keypair. If the existing daily keypair was
+     * created on a previous calendar day, its key material is replaced.
+     *
+     * @param {import('pg').PoolClient} client - Active database client.
+     * @param {string} userId - The Discord user snowflake ID.
+     * @returns {Promise<void>}
+     */
     async _rotateDailyKeypair(client, userId) {
         const rows = await dbm.executeQuery(
             client,
@@ -62,6 +84,14 @@ class KeypairService {
         }
     }
 
+    /**
+     * Idempotently provision the user's system keypairs (default + daily) inside
+     * a single transaction. Called once per user per day by the provisioning
+     * middleware.
+     *
+     * @param {string} userId - The Discord user snowflake ID.
+     * @returns {Promise<void>}
+     */
     async provisionUserKeypairs(userId) {
         await dbm.withTransaction(async (client) => {
             await this._upsertUser(client, userId);
@@ -70,6 +100,60 @@ class KeypairService {
         });
     }
 
+    // -------------------------------------------------------------------------
+    // Shared internal helpers
+    // -------------------------------------------------------------------------
+
+    /**
+     * Look up a keypair row by name or ID for a given user.
+     *
+     * @param {import('pg').PoolClient} client - Active database client.
+     * @param {string} userId - The Discord user snowflake ID.
+     * @param {{ name?: string, id?: string }} selector - Exactly one must be set.
+     * @returns {Promise<{ id: string, is_default: boolean, is_daily: boolean }|null>}
+     */
+    async _findUserKeypair(client, userId, { name, id }) {
+        const rows = await dbm.executeQuery(
+            client,
+            id
+                ? 'SELECT id, is_default, is_daily FROM keypair WHERE id = $1 AND user_id = $2'
+                : 'SELECT id, is_default, is_daily FROM keypair WHERE name = $1 AND user_id = $2',
+            id ? [id, userId] : [name, userId],
+        );
+        return rows[0] ?? null;
+    }
+
+    /**
+     * Find a keypair and verify it is neither the default nor the daily keypair.
+     * Returns a success result with the keypair row, or a failure result with a
+     * human-readable reason.
+     *
+     * @param {import('pg').PoolClient} client - Active database client.
+     * @param {string} userId - The Discord user snowflake ID.
+     * @param {{ name?: string, id?: string }} selector - Exactly one must be set.
+     * @param {string} action - Past-tense verb for the error message (e.g. 'removed').
+     * @returns {Promise<{ success: true, keypair: object }|{ success: false, reason: string }>}
+     */
+    async _guardMutableKeypair(client, userId, { name, id }, action) {
+        const kp = await this._findUserKeypair(client, userId, { name, id });
+        if (!kp)           return { success: false, reason: 'Keypair not found.' };
+        if (kp.is_default) return { success: false, reason: `The default keypair cannot be ${action}.` };
+        if (kp.is_daily)   return { success: false, reason: `The daily keypair cannot be ${action}.` };
+        return { success: true, keypair: kp };
+    }
+
+    // -------------------------------------------------------------------------
+    // CRUD
+    // -------------------------------------------------------------------------
+
+    /**
+     * Create a new named keypair for a user. Reserved names are rejected.
+     *
+     * @param {string} userId - The Discord user snowflake ID.
+     * @param {string} name - The user-chosen name for the keypair.
+     * @returns {Promise<string>} The UUID of the newly created keypair.
+     * @throws {Error} If the name is reserved or a DB unique constraint fires.
+     */
     async createKeypair(userId, name) {
         if (constants.RESERVED_NAMES.has(name.toLowerCase())) {
             throw new Error(`"${name}" is a reserved keypair name.`);
@@ -86,6 +170,12 @@ class KeypairService {
         });
     }
 
+    /**
+     * List all keypairs belonging to a user, ordered by type then name.
+     *
+     * @param {string} userId - The Discord user snowflake ID.
+     * @returns {Promise<object[]>} Array of keypair rows.
+     */
     async listKeypairs(userId) {
         return dbm.withClient((client) =>
             dbm.executeQuery(
@@ -99,23 +189,31 @@ class KeypairService {
         );
     }
 
+    /**
+     * Remove a keypair identified by name or id. Default and daily keypairs
+     * cannot be removed.
+     *
+     * @param {string} userId - The Discord user snowflake ID.
+     * @param {{ name?: string, id?: string }} selector - One of name or id.
+     * @returns {Promise<{ success: boolean, reason?: string }>}
+     */
     async removeKeypair(userId, { name, id }) {
         return dbm.withClient(async (client) => {
-            const rows = await dbm.executeQuery(
-                client,
-                id
-                    ? 'SELECT id, is_default, is_daily FROM keypair WHERE id = $1 AND user_id = $2'
-                    : 'SELECT id, is_default, is_daily FROM keypair WHERE name = $1 AND user_id = $2',
-                id ? [id, userId] : [name, userId],
-            );
-            if (!rows.length)       return { success: false, reason: 'Keypair not found.' };
-            if (rows[0].is_default) return { success: false, reason: 'The default keypair cannot be removed.' };
-            if (rows[0].is_daily)   return { success: false, reason: 'The daily keypair cannot be removed.' };
-            await dbm.executeQuery(client, 'DELETE FROM keypair WHERE id = $1', [rows[0].id]);
+            const guard = await this._guardMutableKeypair(client, userId, { name, id }, 'removed');
+            if (!guard.success) return guard;
+            await dbm.executeQuery(client, 'DELETE FROM keypair WHERE id = $1', [guard.keypair.id]);
             return { success: true };
         });
     }
 
+    /**
+     * Look up a keypair by its owner and name, returning the full row needed
+     * for encryption/decryption (includes the encrypted private key).
+     *
+     * @param {string} userId - The Discord user snowflake ID.
+     * @param {string} name - The keypair name.
+     * @returns {Promise<object|null>} The keypair row, or null if not found.
+     */
     async getKeypairByName(userId, name) {
         return dbm.withClient((client) =>
             dbm.executeQuery(
@@ -157,21 +255,13 @@ class KeypairService {
             return { success: false, reason: `"${newName}" is a reserved keypair name.` };
         }
         return dbm.withClient(async (client) => {
-            const rows = await dbm.executeQuery(
-                client,
-                id
-                    ? 'SELECT id, is_default, is_daily FROM keypair WHERE id = $1 AND user_id = $2'
-                    : 'SELECT id, is_default, is_daily FROM keypair WHERE name = $1 AND user_id = $2',
-                id ? [id, userId] : [name, userId],
-            );
-            if (!rows.length)       return { success: false, reason: 'Keypair not found.' };
-            if (rows[0].is_default) return { success: false, reason: 'The default keypair cannot be renamed.' };
-            if (rows[0].is_daily)   return { success: false, reason: 'The daily keypair cannot be renamed.' };
+            const guard = await this._guardMutableKeypair(client, userId, { name, id }, 'renamed');
+            if (!guard.success) return guard;
             try {
                 await dbm.executeQuery(
                     client,
                     'UPDATE keypair SET name = $1 WHERE id = $2',
-                    [newName, rows[0].id],
+                    [newName, guard.keypair.id],
                 );
             } catch (err) {
                 if (err.code === '23505') {
@@ -190,46 +280,42 @@ class KeypairService {
     /**
      * Mark a keypair as shared and store a password hash so others can import it.
      * Default and daily keypairs cannot be shared.
+     *
+     * @param {string} userId - The Discord user snowflake ID.
+     * @param {{ name?: string, id?: string }} selector - One of name or id.
+     * @param {string} password - The share password (will be hashed before storage).
+     * @returns {Promise<{ success: boolean, reason?: string, id?: string }>}
      */
     async shareKeypair(userId, { name, id }, password) {
         const passwordHash = passwordService.hashPassword(password);
         return dbm.withClient(async (client) => {
-            const rows = await dbm.executeQuery(
-                client,
-                id
-                    ? 'SELECT id, is_default, is_daily FROM keypair WHERE id = $1 AND user_id = $2'
-                    : 'SELECT id, is_default, is_daily FROM keypair WHERE name = $1 AND user_id = $2',
-                id ? [id, userId] : [name, userId],
-            );
-            if (!rows.length)       return { success: false, reason: 'Keypair not found.' };
-            if (rows[0].is_default) return { success: false, reason: 'The default keypair cannot be shared.' };
-            if (rows[0].is_daily)   return { success: false, reason: 'The daily keypair cannot be shared.' };
+            const guard = await this._guardMutableKeypair(client, userId, { name, id }, 'shared');
+            if (!guard.success) return guard;
             await dbm.executeQuery(
                 client,
                 'UPDATE keypair SET is_shared = TRUE, share_password_hash = $1 WHERE id = $2',
-                [passwordHash, rows[0].id],
+                [passwordHash, guard.keypair.id],
             );
-            return { success: true, id: rows[0].id };
+            return { success: true, id: guard.keypair.id };
         });
     }
 
     /**
-     * Revoke sharing for a keypair — clears the shared flag and stored password hash.
+     * Revoke sharing for a keypair — clears the shared flag and stored
+     * password hash.
+     *
+     * @param {string} userId - The Discord user snowflake ID.
+     * @param {{ name?: string, id?: string }} selector - One of name or id.
+     * @returns {Promise<{ success: boolean, reason?: string }>}
      */
     async stopShareKeypair(userId, { name, id }) {
         return dbm.withClient(async (client) => {
-            const rows = await dbm.executeQuery(
-                client,
-                id
-                    ? 'SELECT id FROM keypair WHERE id = $1 AND user_id = $2'
-                    : 'SELECT id FROM keypair WHERE name = $1 AND user_id = $2',
-                id ? [id, userId] : [name, userId],
-            );
-            if (!rows.length) return { success: false, reason: 'Keypair not found.' };
+            const kp = await this._findUserKeypair(client, userId, { name, id });
+            if (!kp) return { success: false, reason: 'Keypair not found.' };
             await dbm.executeQuery(
                 client,
                 'UPDATE keypair SET is_shared = FALSE, share_password_hash = NULL WHERE id = $1',
-                [rows[0].id],
+                [kp.id],
             );
             return { success: true };
         });
@@ -238,8 +324,14 @@ class KeypairService {
     /**
      * Import (duplicate) a shared keypair under the importing user's account.
      * Verifies the password, then inserts a new row with a fresh UUID and stores
-     * the original keypair's ID in share_id so the importer can decrypt messages
-     * that were encrypted to the original ID.
+     * the original keypair's ID in `share_id` so the importer can decrypt
+     * messages that were encrypted to the original ID.
+     *
+     * @param {string} importingUserId - Discord ID of the importing user.
+     * @param {string} keypairId - UUID of the shared keypair to import.
+     * @param {string} password - Password to verify against the share hash.
+     * @param {string|null} customName - Optional custom name for the imported keypair.
+     * @returns {Promise<{ success: boolean, reason?: string, id?: string, name?: string }>}
      */
     async importKeypair(importingUserId, keypairId, password, customName) {
         return dbm.withClient(async (client) => {
@@ -278,6 +370,10 @@ class KeypairService {
     /**
      * Retrieve a keypair row (including encrypted private key) for export.
      * Only returns keypairs owned by the requesting user.
+     *
+     * @param {string} userId - The Discord user snowflake ID.
+     * @param {{ name?: string, id?: string }} selector - One of name or id.
+     * @returns {Promise<object|null>} The keypair row, or null if not found.
      */
     async exportKeypair(userId, { name, id }) {
         return dbm.withClient((client) =>

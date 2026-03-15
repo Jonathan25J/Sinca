@@ -9,10 +9,10 @@ const {
     InteractionContextType,
 } = require('discord.js');
 const keypairService        = require('../../database/management/services/keypairService');
-const cryptoUtil            = require('../../utils/crypto');
-const embedUtil             = require('../../utils/embedBuilder');
+const cryptoUtil            = require('../../utils/services/CryptoService');
+const embedUtil             = require('../../utils/factory/EmbedBuilderFactory');
 const logger                = require('../../logger');
-const messageContextHelper  = require('../../utils/messageContextHelper');
+const messageContextHelper  = require('../../utils/helpers/MessageContextHelper');
 
 /** Prefix used in modal custom IDs so interactionCreate can route them here. */
 const MODAL_PREFIX = 'sinca-decrypt';
