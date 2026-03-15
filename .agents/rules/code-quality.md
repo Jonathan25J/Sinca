@@ -32,6 +32,12 @@
 - Each helper has one clear responsibility — extract, resolve, build, or send — never all of these combined
 - Module-level `async function` helpers (not methods) are the correct pattern for command-file helpers
 - **Helpers go below `module.exports`**: Define `module.exports = { … }` first; place all helper functions after it. Since function declarations are hoisted this works fine and keeps the exported interface prominent at the top of the file
+- **Every method must be documented**: Every method in a class or module.exports must have a JSDoc comment (`/** … */`) describing its purpose, parameters (`@param`), and return value (`@returns`) where non-obvious. Private helpers (module-level `async function`) must at minimum have a one-line doc comment.
+
+## Discord Embed Content
+
+- **Avoid backtick code notation in embed field values for listings**: In list or create success embeds (e.g. `keypair list`, `keypair create`), show names and IDs as plain text — do not wrap them in backticks or code fences. Backtick formatting clutters the output unnecessarily when the field label already provides context.
+- **Use backticks only for inline parameter references and error context**: In error or validation messages it is appropriate to use `` `name` `` or `` `id` `` backtick notation when referencing the exact user-supplied value or option name that caused the error (e.g. `You don't have a keypair named \`${name}\`.` or `Provide either a \`name\` or an \`id\`.`).
 
 ## Module / Class Exports
 

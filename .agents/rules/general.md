@@ -24,6 +24,10 @@
 - Implementing a new requirement does not grant permission to simplify, remove, or alter adjacent behaviour
 - When in doubt, keep the old behaviour and add the new behaviour alongside it
 
+## Update Old Code
+- **When a new pattern or convention is introduced, update all existing code to match it in the same pass**: Do not leave old-style code untouched simply because it wasn't the direct subject of the change. If you fix how constants are imported, fix every file that still imports them the old way. If a method signature is simplified, update every call site.
+- This applies to: import style, method signatures, naming conventions, and any shared utility usage.
+
 ## Update
 Update the following files after making any changes:
 - `.agents/context/architecture.md`

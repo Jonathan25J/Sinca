@@ -8,10 +8,11 @@ const {
     ActionRowBuilder,
     InteractionContextType,
 } = require('discord.js');
-const keypairService = require('../../database/management/services/keypairService');
-const cryptoUtil     = require('../../utils/crypto');
-const embedUtil      = require('../../utils/embedBuilder');
-const logger         = require('../../logger');
+const keypairService        = require('../../database/management/services/keypairService');
+const cryptoUtil            = require('../../utils/crypto');
+const embedUtil             = require('../../utils/embedBuilder');
+const logger                = require('../../logger');
+const messageContextHelper  = require('../../utils/messageContextHelper');
 
 /** Prefix used in modal custom IDs so interactionCreate can route them here. */
 const MODAL_PREFIX = 'sinca-decrypt';
@@ -69,7 +70,7 @@ module.exports = {
         const userId      = interaction.user.id;
         const keypairName = interaction.fields.getTextInputValue('keypair').trim() || 'default';
 
-        const targetMessage = await fetchTargetMessage(interaction, channelId, messageId);
+        const targetMessage = await messageContextHelper.fetchTargetMessage(interaction, channelId, messageId);
         if (!targetMessage) return;
 
         const embed = targetMessage.embeds?.[0];
@@ -88,10 +89,10 @@ module.exports = {
             });
         }
 
-        const ownKp = await resolveOwnKeypair(interaction, userId, keypairName);
+        const ownKp = await messageContextHelper.resolveKeypairByName(interaction, userId, keypairName);
         if (!ownKp) return;
 
-        const isRecipient = parsed.r === ownKp.id;
+        const isRecipient = parsed.r === ownKp.id || (ownKp.share_id && parsed.r === ownKp.share_id);
         const isSender    = parsed.s === ownKp.id;
 
         if (!isRecipient && !isSender) {
@@ -131,37 +132,6 @@ function buildDecryptModal(channelId, messageId) {
         .setCustomId(`${MODAL_PREFIX}:${channelId}:${messageId}`)
         .setTitle('Decrypt Message')
         .addComponents(new ActionRowBuilder().addComponents(keypairInput));
-}
-
-async function fetchTargetMessage(interaction, channelId, messageId) {
-    try {
-        const channel = await interaction.client.channels.fetch(channelId);
-        return await channel.messages.fetch(messageId);
-    } catch (err) {
-        logger.error('Failed to fetch message for context menu decrypt:', err);
-        await interaction.editReply({
-            embeds: [embedUtil.create().setDescription('Could not retrieve the original message. It may have been deleted.')],
-        });
-        return null;
-    }
-}
-
-async function resolveOwnKeypair(interaction, userId, keypairName) {
-    try {
-        await keypairService.provisionUserKeypairs(userId);
-    } catch (err) {
-        logger.error('provisionUserKeypairs failed:', err);
-        await interaction.editReply({ embeds: [embedUtil.create().setDescription('Failed to initialize your keypairs.')] });
-        return null;
-    }
-
-    const ownKp = await keypairService.getKeypairByName(userId, keypairName);
-    if (!ownKp) {
-        await interaction.editReply({
-            embeds: [embedUtil.create().setDescription(`You don't have a keypair named \`${keypairName}\`.`)],
-        });
-    }
-    return ownKp ?? null;
 }
 
 async function resolveOtherKeypair(interaction, otherKpId) {

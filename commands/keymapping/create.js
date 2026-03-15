@@ -1,10 +1,9 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
-const keypairService    = require('../../database/management/services/keypairService');
+const keypairService = require('../../database/management/services/keypairService');
 const keymappingService = require('../../database/management/services/keymappingService');
-const embedUtil         = require('../../utils/embedBuilder');
-const logger            = require('../../logger');
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const embedUtil = require('../../utils/embedBuilder');
+const logger = require('../../logger');
+const constants = require('../../utils/constants');
 
 module.exports = {
     data: new SlashCommandSubcommandBuilder()
@@ -26,11 +25,11 @@ module.exports = {
     async execute(interaction) {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-        const userId    = interaction.user.id;
-        const name      = interaction.options.getString('name', true).trim();
+        const userId = interaction.user.id;
+        const name = interaction.options.getString('name', true).trim();
         const keypairId = interaction.options.getString('keypair_id', true).trim();
 
-        if (!UUID_RE.test(keypairId)) {
+        if (!constants.UUID_RE.test(keypairId)) {
             return interaction.editReply({ embeds: [embedUtil.create().setDescription('Invalid keypair ID format.')] });
         }
 
@@ -45,9 +44,11 @@ module.exports = {
         if (!targetKp) {
             return interaction.editReply({ embeds: [embedUtil.create().setDescription(`No keypair found with ID \`${keypairId}\`.`)] });
         }
+
         if (targetKp.user_id === userId) {
             return interaction.editReply({ embeds: [embedUtil.create().setDescription('You cannot create a keymapping to your own keypair.')] });
         }
+
 
         try {
             await keymappingService.createKeymapping(userId, name, keypairId);
@@ -55,7 +56,7 @@ module.exports = {
                 embeds: [embedUtil.create()
                     .setTitle('Keymapping Created')
                     .addFields(
-                        { name: 'Name',       value: `${name}`,      inline: true },
+                        { name: 'Name', value: `${name}`, inline: true },
                         { name: 'Keypair ID', value: `${keypairId}`, inline: true },
                     )],
             });

@@ -45,7 +45,7 @@ module.exports = {
             return interaction.editReply({ embeds: [embedUtil.create().setDescription(`You don't have a keypair named \`${keypairName}\`.`)] });
         }
 
-        const isRecipient = parsed.r === ownKp.id;
+        const isRecipient = parsed.r === ownKp.id || (ownKp.share_id && parsed.r === ownKp.share_id);
         const isSender    = parsed.s === ownKp.id;
 
         if (!isRecipient && !isSender) {
