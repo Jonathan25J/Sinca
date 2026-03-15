@@ -1,7 +1,8 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
-const keypairService = require('../../database/management/services/keypairService');
-const embedUtil      = require('../../utils/embedBuilder');
-const logger         = require('../../logger');
+const keypairService     = require('../../database/management/services/keypairService');
+const embedBuilderFactory          = require('../../utils/factory/EmbedBuilderFactory');
+const commandValidationHelper  = require('../../utils/helpers/CommandValidationHelper');
+
 
 module.exports = {
     data: new SlashCommandSubcommandBuilder()
@@ -39,27 +40,15 @@ module.exports = {
         const name    = interaction.options.getString('name')?.trim() ?? null;
         const id      = interaction.options.getString('id')?.trim()   ?? null;
 
-        if (!name && !id) {
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Provide either a `name` or an `id` to identify the keypair to rename.')] });
-        }
-        if (name && id) {
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Provide only one of `name` or `id`, not both.')] });
-        }
-
-        try {
-            await keypairService.provisionUserKeypairs(userId);
-        } catch (err) {
-            logger.error('provisionUserKeypairs failed:', err);
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Failed to initialize your keypairs. Please try again.')] });
-        }
+        if (!await commandValidationHelper.validateNameOrId(interaction, name, id)) return;
 
         const result = await keypairService.renameKeypair(userId, { name, id }, newName);
         if (!result.success) {
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription(result.reason)] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(result.reason)] });
         }
 
         return interaction.editReply({
-            embeds: [embedUtil.create()
+            embeds: [embedBuilderFactory.create()
                 .setTitle('Keypair Renamed')
                 .addFields(
                     { name: 'New name', value: newName, inline: true },

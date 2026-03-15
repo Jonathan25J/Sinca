@@ -1,6 +1,5 @@
-const keypairService = require('../database/management/services/keypairService');
-const embedUtil      = require('./embedBuilder');
-const logger         = require('../logger');
+const keypairService = require('../../database/management/services/keypairService');
+const embedBuilderFactory      = require('../factory/EmbedBuilderFactory');
 
 /**
  * Shared helpers for the "Encrypt Message" and "Decrypt Message" context menu
@@ -21,19 +20,17 @@ class MessageContextHelper {
         try {
             const channel = await interaction.client.channels.fetch(channelId);
             return await channel.messages.fetch(messageId);
-        } catch (err) {
-            logger.error('Failed to fetch message for context menu command:', err);
+        } catch {
             await interaction.editReply({
-                embeds: [embedUtil.create().setDescription('Could not retrieve the original message. It may have been deleted.')],
+                embeds: [embedBuilderFactory.create().setDescription('Could not retrieve the original message. It may have been deleted.')],
             });
             return null;
         }
     }
 
     /**
-     * Provisions the user's keypairs and resolves the named keypair. Replies
-     * with an error and returns null if provisioning fails or the keypair does
-     * not exist.
+     * Resolves a named keypair for the user. Replies with an error and returns
+     * null if the keypair does not exist.
      *
      * @param {import('discord.js').ModalSubmitInteraction} interaction
      * @param {string} userId
@@ -41,18 +38,10 @@ class MessageContextHelper {
      * @returns {Promise<object|null>}
      */
     async resolveKeypairByName(interaction, userId, keypairName) {
-        try {
-            await keypairService.provisionUserKeypairs(userId);
-        } catch (err) {
-            logger.error('provisionUserKeypairs failed:', err);
-            await interaction.editReply({ embeds: [embedUtil.create().setDescription('Failed to initialize your keypairs.')] });
-            return null;
-        }
-
         const kp = await keypairService.getKeypairByName(userId, keypairName);
         if (!kp) {
             await interaction.editReply({
-                embeds: [embedUtil.create().setDescription(`You don't have a keypair named \`${keypairName}\`.`)],
+                embeds: [embedBuilderFactory.create().setDescription(`You don't have a keypair named \`${keypairName}\`.`)],
             });
         }
         return kp ?? null;

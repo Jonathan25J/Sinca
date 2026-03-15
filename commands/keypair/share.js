@@ -1,7 +1,8 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
-const keypairService = require('../../database/management/services/keypairService');
-const embedUtil      = require('../../utils/embedBuilder');
-const logger         = require('../../logger');
+const keypairService     = require('../../database/management/services/keypairService');
+const embedBuilderFactory          = require('../../utils/factory/EmbedBuilderFactory');
+const commandValidationHelper  = require('../../utils/helpers/CommandValidationHelper');
+
 
 module.exports = {
     data: new SlashCommandSubcommandBuilder()
@@ -25,6 +26,11 @@ module.exports = {
             .setRequired(false),
         ),
 
+    /**
+     * Marks a keypair as shared and sets a password so others can import it.
+     *
+     * @param {import('discord.js').ChatInputCommandInteraction} interaction
+     */
     async execute(interaction) {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
@@ -33,27 +39,15 @@ module.exports = {
         const id       = interaction.options.getString('id')?.trim()   ?? null;
         const password = interaction.options.getString('password', true);
 
-        if (!name && !id) {
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Provide either a `name` or an `id`.')] });
-        }
-        if (name && id) {
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Provide only one of `name` or `id`, not both.')] });
-        }
-
-        try {
-            await keypairService.provisionUserKeypairs(userId);
-        } catch (err) {
-            logger.error('provisionUserKeypairs failed:', err);
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Failed to initialize your keypairs.')] });
-        }
+        if (!await commandValidationHelper.validateNameOrId(interaction, name, id)) return;
 
         const result = await keypairService.shareKeypair(userId, { name, id }, password);
         if (!result.success) {
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription(result.reason)] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(result.reason)] });
         }
 
         return interaction.editReply({
-            embeds: [embedUtil.create()
+            embeds: [embedBuilderFactory.create()
                 .setTitle('Keypair Shared')
                 .setDescription(
                     `Your keypair is now shared. Others can import it using the ID below and the password you set.\n\n` +

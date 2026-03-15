@@ -1,9 +1,11 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
-const nodeCrypto     = require('node:crypto');
-const keypairService = require('../../database/management/services/keypairService');
-const cryptoUtil     = require('../../utils/crypto');
-const embedUtil      = require('../../utils/embedBuilder');
-const logger         = require('../../logger');
+const nodeCrypto         = require('node:crypto');
+const keypairService     = require('../../database/management/services/keypairService');
+const cryptoService         = require('../../utils/services/CryptoService');
+const embedBuilderFactory          = require('../../utils/factory/EmbedBuilderFactory');
+const logger             = require('../../logger');
+const commandValidationHelper  = require('../../utils/helpers/CommandValidationHelper');
+
 
 module.exports = {
     data: new SlashCommandSubcommandBuilder()
@@ -20,6 +22,11 @@ module.exports = {
             .setRequired(false),
         ),
 
+    /**
+     * Exports the raw PEM-encoded public and private key for a keypair.
+     *
+     * @param {import('discord.js').ChatInputCommandInteraction} interaction
+     */
     async execute(interaction) {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
@@ -27,28 +34,16 @@ module.exports = {
         const name   = interaction.options.getString('name')?.trim() ?? null;
         const id     = interaction.options.getString('id')?.trim()   ?? null;
 
-        if (!name && !id) {
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Provide either a `name` or an `id`.')] });
-        }
-        if (name && id) {
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Provide only one of `name` or `id`, not both.')] });
-        }
-
-        try {
-            await keypairService.provisionUserKeypairs(userId);
-        } catch (err) {
-            logger.error('provisionUserKeypairs failed:', err);
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Failed to initialize your keypairs.')] });
-        }
+        if (!await commandValidationHelper.validateNameOrId(interaction, name, id)) return;
 
         const kp = await keypairService.exportKeypair(userId, { name, id });
         if (!kp) {
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Keypair not found.')] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('Keypair not found.')] });
         }
 
         let privDer;
         try {
-            privDer = cryptoUtil._decryptPrivateKey(kp.private_key_enc);
+            privDer = cryptoService._decryptPrivateKey(kp.private_key_enc);
             const pubDer = Buffer.from(kp.public_key, 'base64');
 
             const publicPem  = nodeCrypto.createPublicKey({ key: pubDer,  format: 'der', type: 'spki'  })
@@ -57,7 +52,7 @@ module.exports = {
                 .export({ type: 'pkcs8', format: 'pem' });
 
             return interaction.editReply({
-                embeds: [embedUtil.create()
+                embeds: [embedBuilderFactory.create()
                     .setTitle(`Export: ${kp.name}`)
                     .addFields(
                         { name: 'Public Key',  value: `\`\`\`\n${publicPem}\`\`\`` },
@@ -66,7 +61,7 @@ module.exports = {
             });
         } catch (err) {
             logger.error('exportKeypair failed:', err);
-            return interaction.editReply({ embeds: [embedUtil.create().setDescription('Failed to export keypair.')] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('Failed to export keypair.')] });
         } finally {
             if (privDer) privDer.fill(0);
         }

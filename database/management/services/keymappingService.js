@@ -1,8 +1,21 @@
 const dbm    = require('../databaseManagement');
-const logger = require('../../../logger');
 
+/**
+ * KeymappingService manages user-defined keymappings — named aliases that
+ * map to a recipient's keypair UUID. This allows users to reference
+ * recipients by a friendly name during encryption instead of raw UUIDs.
+ */
 class KeymappingService {
 
+    /**
+     * Create a new keymapping for a user.
+     *
+     * @param {string} userId - The Discord user snowflake ID.
+     * @param {string} name - The alias name for the keymapping.
+     * @param {string} keypairId - The recipient's keypair UUID.
+     * @returns {Promise<string>} The UUID of the newly created keymapping.
+     * @throws {Error} If a unique constraint violation occurs (duplicate name).
+     */
     async createKeymapping(userId, name, keypairId) {
         return dbm.withClient(async (client) => {
             const rows = await dbm.executeQuery(
@@ -15,6 +28,12 @@ class KeymappingService {
         });
     }
 
+    /**
+     * List all keymappings belonging to a user, ordered by name.
+     *
+     * @param {string} userId - The Discord user snowflake ID.
+     * @returns {Promise<object[]>} Array of keymapping rows.
+     */
     async listKeymappings(userId) {
         return dbm.withClient((client) =>
             dbm.executeQuery(
@@ -28,6 +47,13 @@ class KeymappingService {
         );
     }
 
+    /**
+     * Remove a keymapping by name for a user.
+     *
+     * @param {string} userId - The Discord user snowflake ID.
+     * @param {string} name - The alias name of the keymapping to remove.
+     * @returns {Promise<{ success: boolean, reason?: string }>}
+     */
     async removeKeymapping(userId, name) {
         return dbm.withClient(async (client) => {
             const rows = await dbm.executeQuery(
@@ -41,6 +67,13 @@ class KeymappingService {
         });
     }
 
+    /**
+     * Look up a single keymapping by user and alias name.
+     *
+     * @param {string} userId - The Discord user snowflake ID.
+     * @param {string} name - The alias name of the keymapping.
+     * @returns {Promise<object|null>} The keymapping row, or null if not found.
+     */
     async getKeymappingByName(userId, name) {
         return dbm.withClient((client) =>
             dbm.executeQuery(

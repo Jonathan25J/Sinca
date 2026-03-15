@@ -1,8 +1,8 @@
 /**
- * Shared constants used across multiple modules.
+ * Shared constantProvisioning used across multiple modules.
  * Exported as a singleton instance so it follows the project's class-export convention.
  */
-class Constants {
+class ConstantProvisioning {
 
     /** Matches a standard UUID (case-insensitive). */
     UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -15,4 +15,4 @@ class Constants {
 
 }
 
-module.exports = new Constants();
+module.exports = new ConstantProvisioning();

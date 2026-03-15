@@ -40,28 +40,6 @@ class DatabaseManagement {
     }
 
     /**
-     * HOF that wraps a function so it automatically acquires and releases a
-     * pool client. Intended for service methods that accept a client as their
-     * first argument.
-     *
-     * @param {Function} func - async (client, ...args) => result
-     * @returns {Function} async (...args) => result
-     */
-    connectionHandling(func) {
-        return async (...args) => {
-            const client = await this.pool.connect();
-            try {
-                return await func(client, ...args);
-            } catch (error) {
-                logger.error(`Error during ${func.name}:`, error);
-                throw error;
-            } finally {
-                client.release();
-            }
-        };
-    }
-
-    /**
      * Acquire a client, run `fn(client)`, then release.
      * @param {(client: import('pg').PoolClient) => Promise<T>} fn
      * @returns {Promise<T>}
