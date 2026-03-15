@@ -7,11 +7,12 @@
 [![Build](https://github.com/Jonathan25J/Sinca/actions/workflows/docker-compose.yml/badge.svg)](https://github.com/Jonathan25J/Sinca/actions/workflows/docker-compose.yml)
 ![!JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=000&)
 
-The Sinca app allows users to encrypt their messages on Discord. Users can create keypairs to encrypt and decrypt messages and also share them with others to create groupchats.
+The Sinca app allows users to encrypt their messages on Discord. Users can create keypairs to encrypt and decrypt messages and also share them with others to create protected groupchats. The user will have by default two keypairs: default and daily. The default keypair is simply the default keypair and the daily keypair will change every day. It's not possible to remove these keypairs.
 
-Disclaimer:
-- The raw content of a message is still send to discord via a slash command, so if discord stores slash command data then it could retrieve the original message
-- The app is largely made with AI to experiment with it. All the code is personally reviewed but that doesn't change the fact that it is still generated with AI
+> **Disclaimer:**
+> - The raw content of a message is still send to discord via a slash command, so if discord stores slash command data then it could retrieve the original message
+> - The app is largely made with AI to experiment with it. All the code is personally reviewed but that doesn't change the fact that it is still generated with AI
+
 
 ## Commands Overview
 
