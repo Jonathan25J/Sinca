@@ -92,8 +92,17 @@ module.exports = {
         const ownKp = await messageContextHelper.resolveKeypairByName(interaction, userId, keypairName);
         if (!ownKp) return;
 
-        const isRecipient = parsed.r === ownKp.id || (ownKp.share_id && parsed.r === ownKp.share_id);
-        const isSender    = parsed.s === ownKp.id;
+        const [senderKp, recipientKp] = await Promise.all([
+            keypairService.getKeypairById(parsed.s),
+            keypairService.getKeypairById(parsed.r),
+        ]);
+
+        const isRecipient = parsed.r === ownKp.id
+            || (ownKp.share_id && parsed.r === ownKp.share_id)
+            || (recipientKp?.share_id && recipientKp.share_id === ownKp.id);
+        const isSender    = parsed.s === ownKp.id
+            || (ownKp.share_id && parsed.s === ownKp.share_id)
+            || (senderKp?.share_id && senderKp.share_id === ownKp.id);
 
         if (!isRecipient && !isSender) {
             return interaction.editReply({
@@ -101,9 +110,12 @@ module.exports = {
             });
         }
 
-        const otherKpId = isRecipient ? parsed.s : parsed.r; // Maybe removed in the future
-        const otherKp   = await resolveOtherKeypair(interaction, otherKpId);
-        if (!otherKp) return;
+        const otherKp = isRecipient ? senderKp : recipientKp; // Maybe removed in the future
+        if (!otherKp) {
+            return interaction.editReply({
+                embeds: [embedBuilderFactory.create().setDescription("The other party's keypair no longer exists.")],
+            });
+        }
 
         try {
             const plaintext = cryptoService.decryptMessage(parsed, ownKp.private_key_enc, !isRecipient);
@@ -132,16 +144,6 @@ function buildDecryptModal(channelId, messageId) {
         .setCustomId(`${MODAL_PREFIX}:${channelId}:${messageId}`)
         .setTitle('Decrypt Message')
         .addComponents(new ActionRowBuilder().addComponents(keypairInput));
-}
-
-async function resolveOtherKeypair(interaction, otherKpId) {
-    const otherKp = await keypairService.getKeypairById(otherKpId);
-    if (!otherKp) {
-        await interaction.editReply({
-            embeds: [embedBuilderFactory.create().setDescription("The other party's keypair no longer exists.")],
-        });
-    }
-    return otherKp ?? null;
 }
 
 /**
