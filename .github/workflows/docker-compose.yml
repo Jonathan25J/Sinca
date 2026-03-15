@@ -32,3 +32,21 @@ jobs:
         uses: hoverkraft-tech/compose-action@v2.0.1
         with:
           compose-file: "./docker-compose.yml"
+          
+      - name: Collect docker-compose debug files
+        if: failure()
+        run: |
+          mkdir -p ${{ github.workspace }}/artifacts/docker-debug
+          docker compose -f ./docker-compose.yml ps --all > ${{ github.workspace }}/artifacts/docker-debug/ps.txt || true
+          docker compose -f ./docker-compose.yml logs --no-color --timestamps --tail=500 database > ${{ github.workspace }}/artifacts/docker-debug/database.log || true
+          docker compose -f ./docker-compose.yml logs --no-color --timestamps --tail=500 app > ${{ github.workspace }}/artifacts/docker-debug/app.log || true
+          docker ps -a > ${{ github.workspace }}/artifacts/docker-debug/docker_ps.txt || true
+          CID=$(docker ps -a --filter "name=database" --format "{{.ID}}")
+          if [ -n "$CID" ]; then docker inspect --format '{{json .State.Health}}' "$CID" > ${{ github.workspace }}/artifacts/docker-debug/database_health.json || true; fi
+
+      - name: Upload docker-compose debug artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-debug-logs
+          path: ${{ github.workspace }}/artifacts/docker-debug
