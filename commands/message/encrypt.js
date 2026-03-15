@@ -5,9 +5,7 @@ const cryptoUtil        = require('../../utils/crypto');
 const embedUtil         = require('../../utils/embedBuilder');
 const logger            = require('../../logger');
 const interactionHelper = require('../../utils/interactionHelper');
-
-const MAX_PLAINTEXT_LEN = 1200;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const constants         = require('../../utils/constants');
 
 module.exports = {
     data: new SlashCommandSubcommandBuilder()
@@ -17,7 +15,7 @@ module.exports = {
             .setName('content')
             .setDescription('The plaintext message to encrypt')
             .setRequired(true)
-            .setMaxLength(MAX_PLAINTEXT_LEN),
+            .setMaxLength(constants.MAX_PLAINTEXT_LEN),
         )
         .addStringOption(opt => opt
             .setName('keypair')
@@ -25,7 +23,7 @@ module.exports = {
             .setRequired(true),
         )
         .addStringOption(opt => opt
-            .setName('target_keypair')
+            .setName('receiver_keypair')
             .setDescription("Keypair ID or keymapping name of the recipient (leave empty to encrypt only for yourself)")
             .setRequired(false),
         )
@@ -41,14 +39,14 @@ module.exports = {
         const user        = interaction.user;
         const userId      = user.id;
         const content     = interaction.options.getString('content', true);
-        const keypairName = interaction.options.getString('keypair', true).trim();
-        const targetValue = interaction.options.getString('target_keypair')?.trim() ?? null;
-        const mentionUser = interaction.options.getUser('user') ?? null;
+        const keypairName    = interaction.options.getString('keypair', true).trim();
+        const keypairReceiver = interaction.options.getString('receiver_keypair')?.trim() ?? null;
+        const mentionUser     = interaction.options.getUser('user') ?? null;
 
         const senderKp = await resolveSenderKeypair(interaction, userId, keypairName);
         if (!senderKp) return;
 
-        const recipientResult = await resolveRecipientKeypair(interaction, userId, senderKp, targetValue);
+        const recipientResult = await resolveRecipientKeypair(interaction, userId, senderKp, keypairReceiver);
         if (!recipientResult) return;
 
         const { kp: recipientKp, isSelfEncrypt } = recipientResult;
@@ -83,7 +81,7 @@ async function resolveSenderKeypair(interaction, userId, keypairName) {
 }
 
 async function resolveTargetKeypairId(interaction, userId, targetValue) {
-    if (UUID_RE.test(targetValue)) return targetValue;
+    if (constants.UUID_RE.test(targetValue)) return targetValue;
 
     const mapping = await keymappingService.getKeymappingByName(userId, targetValue);
     if (!mapping) {
