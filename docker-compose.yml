@@ -4,7 +4,8 @@ services:
       context: .
       dockerfile: app.dockerfile
     depends_on:
-      - database  
+      database:
+        condition: service_healthy
     env_file:
       - .env
   database:
@@ -13,7 +14,13 @@ services:
       POSTGRES_DB: ${DB_NAME}
       POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
     ports:
-      - 54827:5432
+      - ${DB_PORT}:5432
     volumes:
       - ./database/data:/var/lib/postgresql
