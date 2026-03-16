@@ -32,7 +32,6 @@ utils/
     ConstantProvisioning.js        # Shared constants (UUID_RE, RESERVED_NAMES, MAX_PLAINTEXT_LEN)
   helpers/
     CommandValidationHelper.js # Shared slash-command validation helpers (e.g. validateNameOrId)
-    InteractionHelper.js       # InteractionHelper singleton — ephemeralWithProcessing HOF
     MessageContextHelper.js    # Shared singleton helper for context menu commands — fetchTargetMessage, resolveKeypairByName
 commands/
   utility/              # Slash command modules (one file per command)
@@ -93,7 +92,6 @@ database/
 | `EmbedBuilderFactory.js` | Singleton factory. `create()` returns a new `EmbedBuilder` pre-configured with the bot's default colour. |
 | `UserProvisioning.js` | Singleton called once per interaction in `interactionCreate.js`. Maintains an in-memory `Map<userId, dateString>` cache; on first call each calendar day it invokes `keypairService.provisionUserKeypairs(userId)` to ensure default and daily keypairs exist, then caches the result so subsequent interactions skip the database round-trip. |
 | `CommandValidationHelper.js` | Singleton exposing shared validation helpers for slash commands. `validateNameOrId(interaction, name, id)` checks mutual exclusivity, sends an error embed if invalid, and returns a boolean. |
-| `InteractionHelper.js` | InteractionHelper singleton. `ephemeralWithProcessing(interaction, followUpOptions)` replaces a non-ephemeral deferred reply with a short marker, deletes it, then sends an ephemeral follow-up. |
 | `MessageContextHelper.js` | Shared singleton helper for context menu commands. `fetchTargetMessage` fetches the source message from a channel. `resolveKeypairByName` looks up a keypair by name and replies with an error embed on failure. |
 | `Constants.js` | Singleton holding shared constants: `UUID_RE`, `RESERVED_NAMES`, `MAX_PLAINTEXT_LEN`. Lives in `utils/provisioning/`. |
 | `databaseManagement.js` | Holds a `pg.Pool` singleton, exposes `executeQuery`, `pool`, `withClient`, and `withTransaction`. `withClient(fn)` acquires a pool client, passes it to `fn`, then releases it in `finally`. `withTransaction(fn)` additionally wraps `fn` in BEGIN/COMMIT with automatic ROLLBACK on error. |
@@ -160,7 +158,7 @@ database/
 
 - **Event-driven**: The bot reacts to Discord gateway events. Command execution is driven by the `interactionCreate` event.
 - **Command pattern**: Each subcommand is a self-contained module exporting `{ data: SlashCommandSubcommandBuilder, execute }`. Parent command files mount subcommands via `.addSubcommand(cmd.data)` and dispatch with a `switch` on `getSubcommand()`. Commands are dynamically discovered and registered in a `Collection` at startup.
-- **Singleton services**: All service and utility classes export a pre-instantiated singleton (e.g. `keypairService`, `userService`, `commandValidationHelper`, `interactionHelper`, `userProvisioning`).
+- **Singleton services**: All service and utility classes export a pre-instantiated singleton (e.g. `keypairService`, `userService`, `commandValidationHelper`, `userProvisioning`).
 - **Centralized provisioning middleware**: `userProvisioning.ensureProvisioned(userId)` runs once per interaction in `interactionCreate.js`, covering all command types and modals. Individual commands never call `provisionUserKeypairs` directly. The middleware uses a date-keyed in-memory cache so only the first interaction per user per calendar day hits the database.
 
 ---
