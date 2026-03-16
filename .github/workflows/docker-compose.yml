@@ -20,10 +20,10 @@ jobs:
           echo "APP_CLIENT_ID=${{ secrets.APP_CLIENT_ID }}" >> .env
           echo "KEY_ENCRYPTION_KEY=${{ secrets.KEY_ENCRYPTION_KEY }}" >> .env
           echo "DB_HOST=${{ secrets.DB_HOST }}" >> .env
-          echo "DB_NAME=${{ secrets.DB_NAME }}" >> .env
+          echo "POSTGRES_DB=${{ secrets.POSTGRES_DB }}" >> .env
           echo "DB_PORT=${{ secrets.DB_PORT }}" >> .env
-          echo "DB_USER=${{ secrets.DB_USER }}" >> .env
-          echo "DB_PASSWORD=${{ secrets.DB_PASSWORD }}" >> .env
+          echo "POSTGRES_USER=${{ secrets.POSTGRES_USER }}" >> .env
+          echo "POSTGRES_PASSWORD=${{ secrets.POSTGRES_PASSWORD }}" >> .env
 
       - name: Pull Docker images
         run: docker compose -f ./docker-compose.yml pull          
@@ -32,7 +32,7 @@ jobs:
         uses: hoverkraft-tech/compose-action@v2.0.1
         with:
           compose-file: "./docker-compose.yml"
-          
+                
       - name: Collect docker-compose debug files
         if: failure()
         run: |

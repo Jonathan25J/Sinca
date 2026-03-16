@@ -10,12 +10,8 @@ services:
       - .env
   database:
     image: postgres:18.3
-    environment:
-      POSTGRES_DB: ${DB_NAME}
-      POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $POSTGRES_USER -d $POSTGRES_DB"]
+      test: "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"
       interval: 5s
       timeout: 5s
       retries: 10
@@ -24,3 +20,5 @@ services:
       - ${DB_PORT}:5432
     volumes:
       - ./database/data:/var/lib/postgresql
+    env_file:
+      - .env  
