@@ -1,10 +1,11 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
-const keypairService    = require('../../database/management/services/keypairService');
-const keymappingService = require('../../database/management/services/keymappingService');
-const cryptoService        = require('../../utils/services/CryptoService');
-const embedBuilderFactory         = require('../../utils/factory/EmbedBuilderFactory');
-const logger            = require('../../logger');
-const constantProvisioning         = require('../../utils/provisioning/ConstantProvisioning');
+const keypairService          = require('../../database/management/services/keypairService');
+const keymappingService       = require('../../database/management/services/keymappingService');
+const channelmappingService   = require('../../database/management/services/channelmappingService');
+const cryptoService           = require('../../utils/services/CryptoService');
+const embedBuilderFactory     = require('../../utils/factory/EmbedBuilderFactory');
+const logger                  = require('../../logger');
+const constantProvisioning    = require('../../utils/provisioning/ConstantProvisioning');
 
 module.exports = {
     data: new SlashCommandSubcommandBuilder()
@@ -18,8 +19,8 @@ module.exports = {
         )
         .addStringOption(opt => opt
             .setName('keypair')
-            .setDescription('Name of your keypair to encrypt with')
-            .setRequired(true),
+            .setDescription('Name of your keypair to encrypt with (uses channel mapping default if omitted)')
+            .setRequired(false),
         )
         .addStringOption(opt => opt
             .setName('receiver_keypair')
@@ -35,17 +36,22 @@ module.exports = {
     async execute(interaction) {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-        const user        = interaction.user;
-        const userId      = user.id;
-        const content     = interaction.options.getString('content', true);
-        const keypairName    = interaction.options.getString('keypair', true).trim();
-        const keypairReceiver = interaction.options.getString('receiver_keypair')?.trim() ?? null;
+        const user            = interaction.user;
+        const userId          = user.id;
+        const content         = interaction.options.getString('content', true);
+        const keypairInput    = interaction.options.getString('keypair')?.trim() ?? null;
+        const receiverInput   = interaction.options.getString('receiver_keypair')?.trim() ?? null;
         const mentionUser     = interaction.options.getUser('user') ?? null;
 
-        const senderKp = await resolveSenderKeypair(interaction, userId, keypairName);
+        // Fetch the channel mapping only when at least one keypair option is missing.
+        const channelMapping = (keypairInput === null || receiverInput === null)
+            ? await channelmappingService.getChannelMapping(userId, interaction.channelId)
+            : null;
+
+        const senderKp = await resolveSenderKp(interaction, userId, keypairInput, channelMapping);
         if (!senderKp) return;
 
-        const recipientResult = await resolveRecipientKeypair(interaction, userId, senderKp, keypairReceiver);
+        const recipientResult = await resolveRecipientKp(interaction, userId, senderKp, receiverInput, channelMapping);
         if (!recipientResult) return;
 
         const { kp: recipientKp, isSelfEncrypt } = recipientResult;
@@ -62,6 +68,45 @@ module.exports = {
         return interaction.followUp({ embeds: [buildReplyEmbed(user, mentionUser, payload, isSelfEncrypt)] });
     },
 };
+
+/**
+ * Resolve the sender's keypair: use the provided name, fall back to the channel
+ * mapping's sender keypair, or error if neither is available.
+ */
+async function resolveSenderKp(interaction, userId, keypairInput, channelMapping) {
+    if (keypairInput !== null) {
+        return resolveSenderKeypair(interaction, userId, keypairInput);
+    }
+    if (!channelMapping) {
+        await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('No keypair provided and no channel mapping found for this channel. Use `/channelmapping create` to set one, or provide a `keypair` option.')] });
+        return null;
+    }
+    const kp = await keypairService.getKeypairById(channelMapping.sender_keypair_id);
+    if (!kp || kp.user_id !== userId) {
+        await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('The channel mapping sender keypair no longer exists. Please update your channel mapping.')] });
+        return null;
+    }
+    return kp;
+}
+
+/**
+ * Resolve the recipient's keypair: use the provided value, fall back to the
+ * channel mapping's receiver keypair, or default to self-encrypt.
+ */
+async function resolveRecipientKp(interaction, userId, senderKp, receiverInput, channelMapping) {
+    if (receiverInput !== null) {
+        return resolveRecipientKeypair(interaction, userId, senderKp, receiverInput);
+    }
+    if (channelMapping?.receiver_keypair_id) {
+        const recipientKp = await keypairService.getKeypairById(channelMapping.receiver_keypair_id);
+        if (!recipientKp) {
+            await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('The channel mapping receiver keypair no longer exists. Please update your channel mapping.')] });
+            return null;
+        }
+        return { kp: recipientKp, isSelfEncrypt: false };
+    }
+    return { kp: senderKp, isSelfEncrypt: true };
+}
 
 /**
  * Resolve the sender's keypair by name. Returns null (after replying with
