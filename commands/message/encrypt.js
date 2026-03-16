@@ -1,10 +1,9 @@
-const { SlashCommandSubcommandBuilder } = require('discord.js');
+const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const keypairService    = require('../../database/management/services/keypairService');
 const keymappingService = require('../../database/management/services/keymappingService');
 const cryptoService        = require('../../utils/services/CryptoService');
 const embedBuilderFactory         = require('../../utils/factory/EmbedBuilderFactory');
 const logger            = require('../../logger');
-const interactionHelper = require('../../utils/helpers/InteractionHelper');
 const constantProvisioning         = require('../../utils/provisioning/ConstantProvisioning');
 
 module.exports = {
@@ -34,7 +33,7 @@ module.exports = {
         ),
 
     async execute(interaction) {
-        await interaction.deferReply();
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
         const user        = interaction.user;
         const userId      = user.id;
@@ -56,7 +55,7 @@ module.exports = {
             payload = buildEncryptedPayload(senderKp, recipientKp, content);
         } catch (err) {
             logger.error('encryptMessage failed:', err);
-            return interactionHelper.ephemeralWithProcessing(interaction, { embeds: [embedBuilderFactory.create().setDescription('Encryption failed.')] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('Encryption failed.')] });
         }
 
         await interaction.deleteReply();
@@ -71,7 +70,7 @@ module.exports = {
 async function resolveSenderKeypair(interaction, userId, keypairName) {
     const senderKp = await keypairService.getKeypairByName(userId, keypairName);
     if (!senderKp) {
-        await interactionHelper.ephemeralWithProcessing(interaction, { embeds: [embedBuilderFactory.create().setDescription(`You don't have a keypair named \`${keypairName}\`.`)] });
+        await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(`You don't have a keypair named \`${keypairName}\`.`)] });
         return null;
     }
     return senderKp;
@@ -82,7 +81,7 @@ async function resolveTargetKeypairId(interaction, userId, targetValue) {
 
     const mapping = await keymappingService.getKeymappingByName(userId, targetValue);
     if (!mapping) {
-        await interactionHelper.ephemeralWithProcessing(interaction, { embeds: [embedBuilderFactory.create().setDescription(`No keypair ID or keymapping named \`${targetValue}\` found.`)] });
+        await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(`No keypair ID or keymapping named \`${targetValue}\` found.`)] });
         return null;
     }
     return mapping.keypair_id;
@@ -98,11 +97,11 @@ async function resolveRecipientKeypair(interaction, userId, senderKp, targetValu
 
     const recipientKp = await keypairService.getKeypairById(keypairId);
     if (!recipientKp) {
-        await interactionHelper.ephemeralWithProcessing(interaction, { embeds: [embedBuilderFactory.create().setDescription(`No keypair found with ID \`${keypairId}\`.`)] });
+        await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(`No keypair found with ID \`${keypairId}\`.`)] });
         return null;
     }
     if (recipientKp.user_id === userId) {
-        await interactionHelper.ephemeralWithProcessing(interaction, { embeds: [embedBuilderFactory.create().setDescription('You cannot encrypt a message to your own keypair. Leave `target_keypair` empty to encrypt only for yourself.')] });
+        await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('You cannot encrypt a message to your own keypair. Leave `target_keypair` empty to encrypt only for yourself.')] });
         return null;
     }
     return { kp: recipientKp, isSelfEncrypt: false };
