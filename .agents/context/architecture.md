@@ -55,6 +55,10 @@ commands/
     create.js           # /keymapping create  — { data, execute }
     list.js             # /keymapping list    — { data, execute }
     remove.js           # /keymapping remove  — { data, execute }
+    rename.js           # /keymapping rename  — { data, execute } (rename a keymapping)
+  settings/
+    settings.js         # /settings parent — mounts subcommands, dispatches via switch
+    autoDecrypt.js      # /settings auto-decrypt — { data, execute } (toggle auto-decrypt per user)
 events/
   ready.js              # Discord event handlers (one file per event)
   interactionCreate.js  # Routes interactions to handlers; runs provisioning middleware before dispatch
@@ -62,9 +66,9 @@ database/
   management/
     databaseManagement.js # pg.Pool singleton, executeQuery, withClient, withTransaction HOFs
     services/
-      userService.js      # Domain service for discord_user CRUD
-      keypairService.js   # Domain service for keypair CRUD, default/daily provisioning, sharing and import
-      keymappingService.js # Domain service for keymapping CRUD (user-defined name→keypair-ID aliases)
+      userService.js      # Domain service for discord_user CRUD; exposes getAutoDecrypt/setAutoDecrypt for the auto-decrypt user setting
+      keypairService.js   # Domain service for keypair CRUD, default/daily provisioning, sharing and import; exposes findKeypairForPayload for auto-decrypt
+      keymappingService.js # Domain service for keymapping CRUD (user-defined name→keypair-ID aliases); exposes renameKeymapping
       passwordService.js  # Singleton scrypt helper — hashPassword, verifyPassword
   migrations/
     runner.js                              # Migration runner — applies pending SQL files in order
@@ -74,9 +78,11 @@ database/
       003_create_keymapping.sql            # keymapping table
       004_add_keypair_sharing.sql          # is_shared + share_password_hash columns on keypair
       005_keypair_composite_pk.sql         # share_id column on keypair (NULL for originals; set to original UUID on imported copies)
+      006_add_user_auto_decrypt.sql        # auto_decrypt BOOLEAN column on discord_user (default FALSE)
     down:
       004_add_keypair_sharing.down.sql     # rollback: drop sharing columns
       005_keypair_composite_pk.down.sql    # rollback: drop share_id column
+      006_add_user_auto_decrypt.down.sql   # rollback: drop auto_decrypt column
 ```
 
 ---
@@ -97,7 +103,8 @@ database/
 | `databaseManagement.js` | Holds a `pg.Pool` singleton, exposes `executeQuery`, `pool`, `withClient`, and `withTransaction`. `withClient(fn)` acquires a pool client, passes it to `fn`, then releases it in `finally`. `withTransaction(fn)` additionally wraps `fn` in BEGIN/COMMIT with automatic ROLLBACK on error. |
 | `userService.js` | Singleton service wrapping CRUD operations on the `discord_user` table. Each method acquires its own client via `withClient`. |
 | `keypairService.js` | Manages EC keypairs. `provisionUserKeypairs(userId)` idempotently upserts the user row, provisions a permanent default keypair, and rotates the daily keypair — all in a single transaction. Provides create/list/remove/rename/lookup/share/import operations via `withClient`. Internally uses `_findUserKeypair(client, userId, selector)` and `_guardMutableKeypair(client, userId, selector, action)` helpers to centralise lookup and default/daily guard logic. Keypairs have a single UUID primary key; imported keypairs get a fresh UUID but carry the original keypair's UUID in `share_id`, allowing decryption of messages encrypted to the original ID. `getKeypairById(id)` looks up any keypair row by UUID; callers enforce ownership constraints via the returned `user_id` field. |
-| `keymappingService.js` | Manages user-defined keymappings (name → recipient keypair UUID). Provides create/list/remove/lookup operations via `withClient`. |
+| `keymappingService.js` | Manages user-defined keymappings (name → recipient keypair UUID). Provides create/list/remove/rename/lookup operations via `withClient`. |
+| `settingsCommand` (`commands/settings/`) | `/settings auto-decrypt` persists the `auto_decrypt` boolean on the `discord_user` row. When enabled, the "Decrypt Message" context menu command automatically resolves the correct keypair and decrypts without showing a modal. |
 | `passwordService.js` | Singleton scrypt helper. `hashPassword(password)` generates a salted hash; `verifyPassword(password, stored)` does a timing-safe comparison. Used by `keypairService` for keypair sharing. |
 | `crypto.js` | Pure utility module: ECDH P-256 keypair generation, ECIES hybrid message encryption (ephemeral keypair + dual wrapped session key for sender and recipient, providing forward secrecy), AES-256-GCM with AAD (ephemeral public key bound to all GCM operations), sensitive buffer zeroing, private-key at-rest encryption via `KEY_ENCRYPTION_KEY`, and payload serialization (v3).
 ---

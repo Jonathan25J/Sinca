@@ -373,6 +373,39 @@ class KeypairService {
         );
     }
 
+    /**
+     * Find the user's keypair that can decrypt a message given its sender and
+     * recipient keypair IDs. Handles direct matches, imported-copy matches
+     * (via share_id), and inverse-import matches. Returns the keypair row with
+     * an added `is_recipient` boolean indicating which wrapped key to use.
+     *
+     * @param {string} userId - The Discord user snowflake ID.
+     * @param {string} senderKpId - The sender keypair UUID from the payload.
+     * @param {string} recipientKpId - The recipient keypair UUID from the payload.
+     * @returns {Promise<object|null>} Matching keypair row with `is_recipient`, or null.
+     */
+    async findKeypairForPayload(userId, senderKpId, recipientKpId) {
+        return dbm.withClient((client) =>
+            dbm.executeQuery(
+                client,
+                `SELECT k.id, k.name, k.private_key_enc, k.share_id,
+                        (k.id = $3
+                         OR (k.share_id IS NOT NULL AND k.share_id = $3)
+                         OR EXISTS (SELECT 1 FROM keypair rk WHERE rk.id = $3 AND rk.share_id = k.id)
+                        ) AS is_recipient
+                 FROM keypair k
+                 WHERE k.user_id = $1
+                   AND (
+                         k.id IN ($2, $3)
+                         OR (k.share_id IS NOT NULL AND k.share_id IN ($2, $3))
+                         OR EXISTS (SELECT 1 FROM keypair pk WHERE pk.id IN ($2, $3) AND pk.share_id = k.id)
+                       )
+                 LIMIT 1`,
+                [userId, senderKpId, recipientKpId],
+            ).then(rows => rows[0] ?? null),
+        );
+    }
+
 }
 
 const keypairService = new KeypairService();

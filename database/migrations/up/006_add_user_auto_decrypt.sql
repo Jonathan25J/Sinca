@@ -1,0 +1,2 @@
+ALTER TABLE discord_user
+    ADD COLUMN auto_decrypt BOOLEAN NOT NULL DEFAULT FALSE;
