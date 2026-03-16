@@ -20,3 +20,5 @@ services:
       - ${DB_PORT}:5432
     volumes:
       - ./database/data:/var/lib/postgresql
+    env_file:
+      - .env  
