@@ -62,6 +62,16 @@ class KeymappingService {
                 [name, userId],
             );
             if (!rows.length) return { success: false, reason: 'Keymapping not found.' };
+
+            const usage = await dbm.executeQuery(
+                client,
+                'SELECT 1 FROM channelmapping WHERE receiver_keymapping_id = $1 LIMIT 1',
+                [rows[0].id],
+            );
+            if (usage.length) {
+                return { success: false, reason: 'This keymapping is in use by a channel mapping and cannot be removed.' };
+            }
+
             await dbm.executeQuery(client, 'DELETE FROM keymapping WHERE id = $1', [rows[0].id]);
             return { success: true };
         });
