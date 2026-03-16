@@ -84,6 +84,38 @@ class KeymappingService {
         );
     }
 
+    /**
+     * Rename a keymapping from one alias name to another.
+     *
+     * @param {string} userId - The Discord user snowflake ID.
+     * @param {string} oldName - The current alias name of the keymapping.
+     * @param {string} newName - The new alias name to assign.
+     * @returns {Promise<{ success: boolean, reason?: string }>}
+     */
+    async renameKeymapping(userId, oldName, newName) {
+        return dbm.withClient(async (client) => {
+            const rows = await dbm.executeQuery(
+                client,
+                'SELECT id FROM keymapping WHERE name = $1 AND user_id = $2',
+                [oldName, userId],
+            );
+            if (!rows.length) return { success: false, reason: 'Keymapping not found.' };
+            try {
+                await dbm.executeQuery(
+                    client,
+                    'UPDATE keymapping SET name = $1 WHERE id = $2',
+                    [newName, rows[0].id],
+                );
+            } catch (err) {
+                if (err.code === '23505') {
+                    return { success: false, reason: `You already have a keymapping named \`${newName}\`.` };
+                }
+                throw err;
+            }
+            return { success: true };
+        });
+    }
+
 }
 
 const keymappingService = new KeymappingService();

@@ -51,6 +51,40 @@ class UserService {
     });
   }
 
+  /**
+   * Returns the current auto-decrypt setting for a user.
+   *
+   * @param {string} userId - The Discord user snowflake ID.
+   * @returns {Promise<boolean>} True if auto-decrypt is enabled; false otherwise.
+   */
+  async getAutoDecrypt(userId) {
+    return dbm.withClient(async (client) => {
+      const rows = await dbm.executeQuery(
+        client,
+        'SELECT auto_decrypt FROM discord_user WHERE id = $1',
+        [userId],
+      );
+      return rows[0]?.auto_decrypt ?? false;
+    });
+  }
+
+  /**
+   * Updates the auto-decrypt setting for a user.
+   *
+   * @param {string} userId - The Discord user snowflake ID.
+   * @param {boolean} enabled - Whether auto-decrypt should be enabled.
+   * @returns {Promise<void>}
+   */
+  async setAutoDecrypt(userId, enabled) {
+    return dbm.withClient((client) =>
+      dbm.executeQuery(
+        client,
+        'UPDATE discord_user SET auto_decrypt = $1 WHERE id = $2',
+        [enabled, userId],
+      ),
+    );
+  }
+
 }
 
 const userService = new UserService();
