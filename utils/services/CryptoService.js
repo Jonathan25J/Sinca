@@ -1,4 +1,5 @@
 const crypto = require('node:crypto');
+const logger = require('../../logger.js');
 require('dotenv').config();
 
 /**
@@ -23,25 +24,41 @@ require('dotenv').config();
  * 1. Generate a fresh ephemeral P-256 keypair (private key is never stored).
  * 2. ECDH(ephemeral_private, sender_public_permanent) → raw shared secret S.
  *    ECDH(ephemeral_private, recipient_public_permanent) → raw shared secret R.
- * 3. HKDF-SHA256(S, label="sinca-v3-s") → 32-byte wrap key for sender (ks).
- *    HKDF-SHA256(R, label="sinca-v3-r") → 32-byte wrap key for recipient (kr).
+ * 3. HKDF-SHA256(S, label="sinca:v3:wrap:sender")    → 32-byte wrap key for sender (ks).
+ *    HKDF-SHA256(R, label="sinca:v3:wrap:recipient") → 32-byte wrap key for recipient (kr).
  * 4. Generate a random 32-byte session key (fresh for every single message).
- * 5. AES-256-GCM(key=wrap_key_sender,    plaintext=session_key, AAD=ephPubDER) → ks `{ iv, tag, ct }`.
- *    AES-256-GCM(key=wrap_key_recipient, plaintext=session_key, AAD=ephPubDER) → kr `{ iv, tag, ct }`.
- * 6. AES-256-GCM(key=session_key, plaintext=message, AAD=ephPubDER) → message cipher `{ iv, tag, ct }`.
+ * 5. AES-256-GCM(key=wrap_key_sender,    plaintext=session_key, AAD=envelope) → ks `{ iv, tag, ct }`.
+ *    AES-256-GCM(key=wrap_key_recipient, plaintext=session_key, AAD=envelope) → kr `{ iv, tag, ct }`.
+ * 6. AES-256-GCM(key=session_key, plaintext=message, AAD=envelope) → message cipher `{ iv, tag, ct }`.
  * 7. Assemble payload with: ephemeral public key, ks, kr, message cipher, and
  *    keypair IDs — then base64-encode so metadata is opaque to a casual observer.
+ *
+ * The AAD (envelope) is a canonical JSON buffer binding v, s, r, e together so
+ * that any manipulation of sender/recipient IDs is detected by GCM.
  *
  * **Receiver side (either party):**
  * 1. Base64-decode and JSON-parse the payload.
  * 2. ECDH(own_private_permanent, ephemeral_public) → same shared secret as step 2.
- * 3. HKDF-SHA256(shared_secret, label="sinca-v3-s") if decryptor is sender, or
- *    HKDF-SHA256(shared_secret, label="sinca-v3-r") if decryptor is recipient.
- * 4. AES-256-GCM decrypt the appropriate wrapped key (AAD=ephPubDER) → recover session key.
- * 5. AES-256-GCM decrypt message ciphertext with session key (AAD=ephPubDER) → plaintext.
+ * 3. HKDF-SHA256(shared_secret, label="sinca:v3:wrap:sender")    if decryptor is sender, or
+ *    HKDF-SHA256(shared_secret, label="sinca:v3:wrap:recipient") if decryptor is recipient.
+ * 4. Rebuild the same canonical AAD envelope from the parsed payload fields.
+ * 5. AES-256-GCM decrypt the appropriate wrapped key (AAD=envelope) → recover session key.
+ * 6. AES-256-GCM decrypt message ciphertext with session key (AAD=envelope) → plaintext.
  *
- * **Forward secrecy:** The ephemeral private key is discarded after encryption.
- * Compromising permanent keypairs later cannot decrypt past messages.
+ * ## Security properties
+ * - **Confidentiality**: AES-256-GCM protects message and wrapped keys.
+ * - **Integrity**: GCM auth tags cover ciphertext and AAD envelope (v, s, r, e).
+ *   Manipulation of sender/recipient IDs is detectable.
+ * - **Stateless decryption**: Both sender and recipient can decrypt independently
+ *   using only their long-term private key and the payload.
+ * - **No sender authentication**: The envelope does not prove who created it.
+ *   Anyone with the sender's public key can produce a valid ciphertext.
+ * - **No forward secrecy**: The ephemeral private key is discarded immediately
+ *   after encryption. However, decryption requires the long-term private key of
+ *   either the sender or recipient. Compromise of either long-term private key
+ *   allows decryption of past messages — this is a deliberate trade-off that
+ *   enables stateless decryption by both parties. Double Ratchet or similar
+ *   ratcheting schemes are not used;
  *
  * ## Self-encryption
  * When sender and recipient are the same keypair, both ECDH handshakes produce
@@ -54,13 +71,40 @@ require('dotenv').config();
  * `KEY_ENCRYPTION_KEY` env var (64 hex chars = 32 bytes) is the wrapping key.
  *
  * ## Making changes
- * - `_getEncKey()`        — loads KEY_ENCRYPTION_KEY (cached after first call).
- * - `generateKeypair()`   — creates P-256 keypair; returns publicKey + encrypted privateKey.
- * - `encryptMessage()`    — ECIES hybrid encrypt; returns `{ ephemeralPubKey, wrappedKeySender, wrappedKeyRecipient, messageEnc }`.
- * - `decryptMessage()`    — hybrid decrypt; accepts the parsed payload object and an `isSender` boolean.
- * - `serializePayload()`  — assembles v3 JSON object and base64-encodes it.
- * - `deserializePayload()`— base64-decodes and parses; returns structured object.
+ * - `_getEncKey()`          — loads KEY_ENCRYPTION_KEY (cached after first call).
+ * - `_buildEnvelopeAAD()`   — builds the canonical AAD buffer for GCM operations.
+ * - `generateKeypair()`     — creates P-256 keypair; returns publicKey + encrypted privateKey.
+ * - `encryptMessage()`      — ECIES hybrid encrypt; returns `{ ephemeralPubKey, wrappedKeySender, wrappedKeyRecipient, messageEnc }`.
+ * - `decryptMessage()`      — hybrid decrypt; accepts the parsed payload object and an `isSender` boolean.
+ * - `serializePayload()`    — assembles v3 JSON object and base64-encodes it.
+ * - `deserializePayload()`  — base64-decodes and parses; returns structured object.
  */
+
+/**
+ * Decode a named field from base64, asserting it is non-empty.
+ * @param {string} name  — field name for error messages
+ * @param {string} value — base64 string
+ * @returns {Buffer}
+ */
+function b64(name, value) {
+    if (typeof value !== 'string') throw new TypeError(`${name} must be a base64 string`);
+    const buf = Buffer.from(value, 'base64');
+    if (buf.length === 0) throw new Error(`${name} is empty`);
+    return buf;
+}
+
+/**
+ * Assert that a Buffer has an exact byte length.
+ * @param {string} name — field name for error messages
+ * @param {Buffer} buf
+ * @param {number} len  — required byte length
+ * @returns {Buffer}
+ */
+function requireLen(name, buf, len) {
+    if (buf.length !== len) throw new Error(`${name} must be ${len} bytes, got ${buf.length}`);
+    return buf;
+}
+
 class CryptoService {
 
     /**
@@ -70,11 +114,32 @@ class CryptoService {
     _getEncKey() {
         if (this._encKey) return this._encKey;
         const hex = process.env.KEY_ENCRYPTION_KEY;
-        if (!hex || hex.length !== 64) {
+        if (!hex || !/^[0-9a-fA-F]{64}$/.test(hex)) {
             throw new Error('KEY_ENCRYPTION_KEY must be a 64-character hex string (32 bytes)');
         }
-        this._encKey = Buffer.from(hex, 'hex');
+        const key = Buffer.from(hex, 'hex');
+        if (key.length !== 32) throw new Error('KEY_ENCRYPTION_KEY decoded length invalid');
+        this._encKey = key;
         return this._encKey;
+    }
+
+    /**
+     * Build the canonical AAD envelope for all GCM operations in a message.
+     * Binds v, s, r, and ephemeral public key together so that any manipulation
+     * of the sender/recipient IDs or ephemeral key is detected by GCM auth tags.
+     *
+     * @param {string} senderKpId    — UUID of the sender's keypair (with or without hyphens)
+     * @param {string} recipientKpId — UUID of the recipient's keypair (with or without hyphens)
+     * @param {Buffer} ephPubDer     — ephemeral public key DER bytes
+     * @returns {Buffer}
+     */
+    _buildEnvelopeAAD(senderKpId, recipientKpId, ephPubDer) {
+        return Buffer.from(JSON.stringify({
+            v: 3,
+            s: senderKpId.replace(/-/g, ''),
+            r: recipientKpId.replace(/-/g, ''),
+            e: ephPubDer.toString('base64'),
+        }), 'utf8');
     }
 
     /**
@@ -148,10 +213,12 @@ class CryptoService {
      *
      * A fresh ephemeral keypair is generated per message. The session key is
      * wrapped separately for the sender and the recipient so either party can
-     * decrypt. The ephemeral private key is discarded; only the public key is
-     * stored in the payload — providing forward secrecy.
+     * decrypt. The ephemeral private key is discarded after encryption; only
+     * its public key is stored in the payload.
      *
      * @param {string} message            — plaintext UTF-8 string
+     * @param {string} senderKpId         — UUID of the sender's keypair
+     * @param {string} recipientKpId      — UUID of the recipient's keypair
      * @param {string} senderPubKeyB64    — base64 DER SPKI public key of the sender
      * @param {string} recipientPubKeyB64 — base64 DER SPKI public key of the recipient
      * @returns {{
@@ -161,9 +228,13 @@ class CryptoService {
      *   messageEnc:          { iv: string, tag: string, ct: string }
      * }} all values are base64-encoded
      */
-    encryptMessage(message, senderPubKeyB64, recipientPubKeyB64) {
+    encryptMessage(message, senderKpId, recipientKpId, senderPubKeyB64, recipientPubKeyB64) {
         const senderPubDer    = Buffer.from(senderPubKeyB64, 'base64');
         const recipientPubDer = Buffer.from(recipientPubKeyB64, 'base64');
+
+        // Parse public keys early to fail fast on malformed input.
+        const senderPubKey    = crypto.createPublicKey({ key: senderPubDer,    format: 'der', type: 'spki' });
+        const recipientPubKey = crypto.createPublicKey({ key: recipientPubDer, format: 'der', type: 'spki' });
 
         // Generate a fresh ephemeral keypair. The private key is used only
         // within this function and is never stored or returned.
@@ -171,26 +242,29 @@ class CryptoService {
             namedCurve: 'P-256',
         });
 
-        // Export once — used as AAD for all GCM operations and in the payload.
+        // Export once — used in AAD and in the payload.
         const ephPubDer = ephPub.export({ type: 'spki', format: 'der' });
+
+        // Build the canonical AAD envelope binding v, s, r, e for all GCM operations.
+        const aad = this._buildEnvelopeAAD(senderKpId, recipientKpId, ephPubDer);
 
         // Compute two independent ECDH shared secrets — one for each party —
         // using the same ephemeral private key and each party's permanent public key.
         const sharedSender = crypto.diffieHellman({
             privateKey: ephPriv,
-            publicKey:  crypto.createPublicKey({ key: senderPubDer,    format: 'der', type: 'spki' }),
+            publicKey:  senderPubKey,
         });
         const sharedRecipient = crypto.diffieHellman({
             privateKey: ephPriv,
-            publicKey:  crypto.createPublicKey({ key: recipientPubDer, format: 'der', type: 'spki' }),
+            publicKey:  recipientPubKey,
         });
 
         // Derive separate wrap keys from each secret using domain-separated HKDF labels.
         const wrapKeySender = Buffer.from(
-            crypto.hkdfSync('sha256', sharedSender,    Buffer.alloc(0), Buffer.from('sinca-v3-s'), 32),
+            crypto.hkdfSync('sha256', sharedSender,    Buffer.alloc(0), Buffer.from('sinca:v3:wrap:sender'), 32),
         );
         const wrapKeyRecipient = Buffer.from(
-            crypto.hkdfSync('sha256', sharedRecipient, Buffer.alloc(0), Buffer.from('sinca-v3-r'), 32),
+            crypto.hkdfSync('sha256', sharedRecipient, Buffer.alloc(0), Buffer.from('sinca:v3:wrap:recipient'), 32),
         );
 
         // sessionKey — a completely random 32-byte symmetric key generated
@@ -202,21 +276,21 @@ class CryptoService {
             // --- Step 1: wrap the session key for the sender ---
             const wrapSIv     = crypto.randomBytes(12);
             const wrapSCipher = crypto.createCipheriv('aes-256-gcm', wrapKeySender, wrapSIv);
-            wrapSCipher.setAAD(ephPubDer);
+            wrapSCipher.setAAD(aad);
             const wrapSCt     = Buffer.concat([wrapSCipher.update(sessionKey), wrapSCipher.final()]);
             const wrapSTag    = wrapSCipher.getAuthTag();
 
             // --- Step 2: wrap the session key for the recipient ---
             const wrapRIv     = crypto.randomBytes(12);
             const wrapRCipher = crypto.createCipheriv('aes-256-gcm', wrapKeyRecipient, wrapRIv);
-            wrapRCipher.setAAD(ephPubDer);
+            wrapRCipher.setAAD(aad);
             const wrapRCt     = Buffer.concat([wrapRCipher.update(sessionKey), wrapRCipher.final()]);
             const wrapRTag    = wrapRCipher.getAuthTag();
 
             // --- Step 3: encrypt the message with the session key ---
             const msgIv     = crypto.randomBytes(12);
             const msgCipher = crypto.createCipheriv('aes-256-gcm', sessionKey, msgIv);
-            msgCipher.setAAD(ephPubDer);
+            msgCipher.setAAD(aad);
             const msgCt     = Buffer.concat([msgCipher.update(message, 'utf8'), msgCipher.final()]);
             const msgTag    = msgCipher.getAuthTag();
 
@@ -246,6 +320,7 @@ class CryptoService {
             sharedRecipient.fill(0);
         }
     }
+
     /**
      * Hybrid-decrypt a payload produced by `encryptMessage`.
      *
@@ -262,57 +337,61 @@ class CryptoService {
      * @throws {Error} if any GCM auth tag fails (wrong key or tampered data)
      */
     decryptMessage(parsed, ownPrivKeyEnc, isSender) {
-        const privDer   = this._decryptPrivateKey(ownPrivKeyEnc);
-        const ephPubDer = Buffer.from(parsed.eph, 'base64');
-
-        // Re-derive the ECDH shared secret using our permanent private key and
-        // the ephemeral public key that was stored in the payload.
-        const shared = crypto.diffieHellman({
-            privateKey: crypto.createPrivateKey({ key: privDer,   format: 'der', type: 'pkcs8' }),
-            publicKey:  crypto.createPublicKey({  key: ephPubDer, format: 'der', type: 'spki'  }),
-        });
-
-        // Use the same domain-separated label that was used during encryption.
-        const label      = isSender ? 'sinca-v3-s' : 'sinca-v3-r';
-        const keyWrapKey = Buffer.from(
-            crypto.hkdfSync('sha256', shared, Buffer.alloc(0), Buffer.from(label), 32),
-        );
-
-        // Select the appropriate wrapped key based on the decryptor's role.
-        const wrappedKey = isSender ? parsed.keySender : parsed.keyRecipient;
-
-        let sessionKey;
+        let privDer, shared, keyWrapKey, sessionKey;
         try {
-            // --- Step 1: unwrap (decrypt) the session key ---
-            const wrapDecipher = crypto.createDecipheriv(
-                'aes-256-gcm',
-                keyWrapKey,
-                Buffer.from(wrappedKey.iv, 'base64'),
+            privDer = this._decryptPrivateKey(ownPrivKeyEnc);
+
+            // Parse keys early to fail fast on malformed input.
+            const ownPrivKey = crypto.createPrivateKey({ key: privDer, format: 'der', type: 'pkcs8' });
+            const ephPubDer  = b64('parsed.eph', parsed.eph);
+            const ephPubKey  = crypto.createPublicKey({ key: ephPubDer, format: 'der', type: 'spki' });
+
+            // Re-derive the ECDH shared secret using our permanent private key and
+            // the ephemeral public key that was stored in the payload.
+            shared = crypto.diffieHellman({ privateKey: ownPrivKey, publicKey: ephPubKey });
+
+            // Use the same domain-separated label that was used during encryption.
+            const label = isSender ? 'sinca:v3:wrap:sender' : 'sinca:v3:wrap:recipient';
+            keyWrapKey = Buffer.from(
+                crypto.hkdfSync('sha256', shared, Buffer.alloc(0), Buffer.from(label), 32),
             );
-            wrapDecipher.setAAD(ephPubDer);
-            wrapDecipher.setAuthTag(Buffer.from(wrappedKey.tag, 'base64'));
+
+            // Rebuild the canonical AAD envelope from the stored payload fields.
+            const aad = this._buildEnvelopeAAD(parsed.s, parsed.r, ephPubDer);
+
+            // Select the appropriate wrapped key based on the decryptor's role.
+            const wrappedKey = isSender ? parsed.keySender : parsed.keyRecipient;
+
+            // Validate IV, tag, and ciphertext lengths before use.
+            const wrapIv  = requireLen('wrappedKey.iv',  b64('wrappedKey.iv',  wrappedKey.iv),  12);
+            const wrapTag = requireLen('wrappedKey.tag', b64('wrappedKey.tag', wrappedKey.tag), 16);
+            const wrapCt  = b64('wrappedKey.ct', wrappedKey.ct);
+
+            const msgIv  = requireLen('msg.iv',  b64('msg.iv',  parsed.msg.iv),  12);
+            const msgTag = requireLen('msg.tag', b64('msg.tag', parsed.msg.tag), 16);
+            const msgCt  = b64('msg.ct', parsed.msg.ct);
+
+            // --- Step 1: unwrap (decrypt) the session key ---
+            const wrapDecipher = crypto.createDecipheriv('aes-256-gcm', keyWrapKey, wrapIv);
+            wrapDecipher.setAAD(aad);
+            wrapDecipher.setAuthTag(wrapTag);
             // sessionKey — the recovered random symmetric key for this message
-            sessionKey = Buffer.concat([
-                wrapDecipher.update(Buffer.from(wrappedKey.ct, 'base64')),
-                wrapDecipher.final(),
-            ]);
+            sessionKey = Buffer.concat([wrapDecipher.update(wrapCt), wrapDecipher.final()]);
+
+            if (sessionKey.length !== 32) throw new Error('Unwrapped session key must be 32 bytes');
 
             // --- Step 2: decrypt the message with the recovered session key ---
-            const msgDecipher = crypto.createDecipheriv(
-                'aes-256-gcm',
-                sessionKey,
-                Buffer.from(parsed.msg.iv, 'base64'),
-            );
-            msgDecipher.setAAD(ephPubDer);
-            msgDecipher.setAuthTag(Buffer.from(parsed.msg.tag, 'base64'));
-            return Buffer.concat([
-                msgDecipher.update(Buffer.from(parsed.msg.ct, 'base64')),
-                msgDecipher.final(),
-            ]).toString('utf8');
+            const msgDecipher = crypto.createDecipheriv('aes-256-gcm', sessionKey, msgIv);
+            msgDecipher.setAAD(aad);
+            msgDecipher.setAuthTag(msgTag);
+            return Buffer.concat([msgDecipher.update(msgCt), msgDecipher.final()]).toString('utf8');
+        } catch (err) {
+            logger.error('decryptMessage failed:', err);
+            throw new Error('Decrypt failed');
         } finally {
-            privDer.fill(0);
-            shared.fill(0);
-            keyWrapKey.fill(0);
+            if (privDer)    privDer.fill(0);
+            if (shared)     shared.fill(0);
+            if (keyWrapKey) keyWrapKey.fill(0);
             if (sessionKey) sessionKey.fill(0);
         }
     }
@@ -386,6 +465,23 @@ class CryptoService {
         }
         if (typeof obj.m.i !== 'string' || typeof obj.m.t !== 'string' || typeof obj.m.c !== 'string') {
             throw new TypeError('Malformed message cipher');
+        }
+
+        // Validate binary field lengths to catch malformed payloads early.
+        requireLen('ks.iv',  b64('ks.iv',  obj.ks.i), 12);
+        requireLen('ks.tag', b64('ks.tag', obj.ks.t), 16);
+        b64('ks.ct', obj.ks.c);
+        requireLen('kr.iv',  b64('kr.iv',  obj.kr.i), 12);
+        requireLen('kr.tag', b64('kr.tag', obj.kr.t), 16);
+        b64('kr.ct', obj.kr.c);
+        requireLen('msg.iv',  b64('msg.iv',  obj.m.i), 12);
+        requireLen('msg.tag', b64('msg.tag', obj.m.t), 16);
+        b64('msg.ct', obj.m.c);
+        // Validate that the ephemeral public key is parseable as SPKI.
+        try {
+            crypto.createPublicKey({ key: Buffer.from(obj.e, 'base64'), format: 'der', type: 'spki' });
+        } catch {
+            throw new Error('Malformed ephemeral public key');
         }
 
         // Restore hyphens in the UUID strings.
