@@ -3,7 +3,7 @@ const path = require('node:path');
 const { Client, Collection, GatewayIntentBits, SlashCommandSubcommandBuilder, Partials } = require('discord.js');
 const logger = require('./logger');
 const migrationRunner = require('./database/migrations/runner');
-require('dotenv').config();
+require('./utils/provisioning/SecretsProvisioning');
 
 const client = new Client({
     intents: [

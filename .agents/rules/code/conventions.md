@@ -22,12 +22,12 @@ The class file name must exactly match the class name (PascalCase). Example: cla
 
 Every file in `utils/` must live inside one of these category subfolders. The category must be reflected in the class name:
 
-| Subfolder | Class name suffix | Example |
+| Subfolder | Class name suffix | Purpose |
 |---|---|---|
-| `utils/services/` | `Service` | `CryptoService` in `utils/services/CryptoService.js` |
-| `utils/factory/` | `Factory` | `EmbedBuilderFactory` in `utils/factory/EmbedBuilderFactory.js` |
-| `utils/helpers/` | `Helper` | `CommandValidationHelper`, `MessageContextHelper` |
-| `utils/provisioning/` | `Provisioning` (or pure-data module providing system-wide values) | `UserProvisioning`, `ConstantProvisioning` |
+| `utils/services/` | `Service` | Broad, cross-cutting application services — self-contained modules that encapsulate a complete domain of logic (e.g. cryptographic operations). Use this for stateful or complex services that are shared across many parts of the application. |
+| `utils/factory/` | `Factory` | Factory classes that construct and pre-configure instances of framework or library objects. Use this for centralising construction logic so consumers always receive correctly initialised objects. |
+| `utils/helpers/` | `Helper` | Focused, narrow-purpose helpers that coordinate specific tasks within a single context (e.g. validating slash command inputs, resolving message context). Helpers are lean — they do not own state or define broad application domains. |
+| `utils/provisioning/` | `Provisioning` | Modules that ensure the application's required data and runtime configuration are present and available. Use this for startup provisioning (e.g. loading secrets, provisioning user keypairs) and for providing shared constant values used across the application. |
 
 No files may sit directly in `utils/` — they must always be inside a category subfolder.
 

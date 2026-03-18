@@ -2,7 +2,7 @@ const { Pool } = require('pg');
 const fs       = require('node:fs');
 const path     = require('node:path');
 const logger   = require('../../logger');
-require('dotenv').config();
+require('../../utils/provisioning/SecretsProvisioning');
 
 const UP_DIR   = path.join(__dirname, 'up');
 const DOWN_DIR = path.join(__dirname, 'down');

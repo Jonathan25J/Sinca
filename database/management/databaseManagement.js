@@ -1,6 +1,6 @@
 const { Pool } = require('pg');
 const logger = require('../../logger');
-require('dotenv').config();
+require('../../utils/provisioning/SecretsProvisioning');
 
 /**
  * DatabaseManagement is a singleton that owns the pg connection pool and
