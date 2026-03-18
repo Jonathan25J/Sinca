@@ -1,6 +1,6 @@
 const crypto = require('node:crypto');
 const logger = require('../../logger.js');
-require('dotenv').config();
+require('../provisioning/SecretsProvisioning');
 
 /**
  * CryptoService — hybrid encryption for Sinca.
@@ -18,20 +18,21 @@ require('dotenv').config();
  * The receiver reverses the process: re-derive the ECDH wrap key → unwrap the
  * session key → decrypt the message.
  *
- * ## Per-message encryption protocol (v3 — ephemeral key / ECIES)
+ * ## Per-message encryption protocol (v4 — ephemeral key / ECIES with sender authentication)
  *
  * **Sender side:**
  * 1. Generate a fresh ephemeral P-256 keypair (private key is never stored).
  * 2. ECDH(ephemeral_private, sender_public_permanent) → raw shared secret S.
  *    ECDH(ephemeral_private, recipient_public_permanent) → raw shared secret R.
- * 3. HKDF-SHA256(S, label="sinca:v3:wrap:sender")    → 32-byte wrap key for sender (ks).
- *    HKDF-SHA256(R, label="sinca:v3:wrap:recipient") → 32-byte wrap key for recipient (kr).
+ * 3. HKDF-SHA256(S, label="sinca:v4:wrap:sender")    → 32-byte wrap key for sender (ks).
+ *    HKDF-SHA256(R, label="sinca:v4:wrap:recipient") → 32-byte wrap key for recipient (kr).
  * 4. Generate a random 32-byte session key (fresh for every single message).
  * 5. AES-256-GCM(key=wrap_key_sender,    plaintext=session_key, AAD=envelope) → ks `{ iv, tag, ct }`.
  *    AES-256-GCM(key=wrap_key_recipient, plaintext=session_key, AAD=envelope) → kr `{ iv, tag, ct }`.
  * 6. AES-256-GCM(key=session_key, plaintext=message, AAD=envelope) → message cipher `{ iv, tag, ct }`.
- * 7. Assemble payload with: ephemeral public key, ks, kr, message cipher, and
- *    keypair IDs — then base64-encode so metadata is opaque to a casual observer.
+ * 7. ECDSA-P256-SHA256(sender_private_key, AAD) → signature (sig).
+ * 8. Assemble payload with: ephemeral public key, ks, kr, message cipher,
+ *    signature, and keypair IDs — then base64-encode so metadata is opaque.
  *
  * The AAD (envelope) is a canonical JSON buffer binding v, s, r, e together so
  * that any manipulation of sender/recipient IDs is detected by GCM.
@@ -39,11 +40,12 @@ require('dotenv').config();
  * **Receiver side (either party):**
  * 1. Base64-decode and JSON-parse the payload.
  * 2. ECDH(own_private_permanent, ephemeral_public) → same shared secret as step 2.
- * 3. HKDF-SHA256(shared_secret, label="sinca:v3:wrap:sender")    if decryptor is sender, or
- *    HKDF-SHA256(shared_secret, label="sinca:v3:wrap:recipient") if decryptor is recipient.
+ * 3. HKDF-SHA256(shared_secret, label="sinca:v4:wrap:sender")    if decryptor is sender, or
+ *    HKDF-SHA256(shared_secret, label="sinca:v4:wrap:recipient") if decryptor is recipient.
  * 4. Rebuild the same canonical AAD envelope from the parsed payload fields.
- * 5. AES-256-GCM decrypt the appropriate wrapped key (AAD=envelope) → recover session key.
- * 6. AES-256-GCM decrypt message ciphertext with session key (AAD=envelope) → plaintext.
+ * 5. Verify the ECDSA signature (sig) over the AAD using the sender's public key.
+ * 6. AES-256-GCM decrypt the appropriate wrapped key (AAD=envelope) → recover session key.
+ * 7. AES-256-GCM decrypt message ciphertext with session key (AAD=envelope) → plaintext.
  *
  * ## Security properties
  * - **Confidentiality**: AES-256-GCM protects message and wrapped keys.
@@ -51,8 +53,10 @@ require('dotenv').config();
  *   Manipulation of sender/recipient IDs is detectable.
  * - **Stateless decryption**: Both sender and recipient can decrypt independently
  *   using only their long-term private key and the payload.
- * - **No sender authentication**: The envelope does not prove who created it.
- *   Anyone with the sender's public key can produce a valid ciphertext.
+ * - **Sender authentication**: The AAD envelope is signed with the sender's
+ *   long-term ECDSA P-256 private key. The signature is stored in the payload
+ *   and verified against the sender's public key during decryption. This proves
+ *   the payload was produced by the holder of the sender's private key.
  * - **No forward secrecy**: The ephemeral private key is discarded immediately
  *   after encryption. However, decryption requires the long-term private key of
  *   either the sender or recipient. Compromise of either long-term private key
@@ -74,9 +78,9 @@ require('dotenv').config();
  * - `_getEncKey()`          — loads KEY_ENCRYPTION_KEY (cached after first call).
  * - `_buildEnvelopeAAD()`   — builds the canonical AAD buffer for GCM operations.
  * - `generateKeypair()`     — creates P-256 keypair; returns publicKey + encrypted privateKey.
- * - `encryptMessage()`      — ECIES hybrid encrypt; returns `{ ephemeralPubKey, wrappedKeySender, wrappedKeyRecipient, messageEnc }`.
- * - `decryptMessage()`      — hybrid decrypt; accepts the parsed payload object and an `isSender` boolean.
- * - `serializePayload()`    — assembles v3 JSON object and base64-encodes it.
+ * - `encryptMessage()`      — ECIES hybrid encrypt; returns `{ ephemeralPubKey, wrappedKeySender, wrappedKeyRecipient, messageEnc, sig }`.
+ * - `decryptMessage()`      — hybrid decrypt; accepts the parsed payload, `ownPrivKeyEnc`, `isSender`, and `senderPubKeyB64`.
+ * - `serializePayload()`    — assembles v4 JSON object and base64-encodes it.
  * - `deserializePayload()`  — base64-decodes and parses; returns structured object.
  */
 
@@ -133,9 +137,9 @@ class CryptoService {
      * @param {Buffer} ephPubDer     — ephemeral public key DER bytes
      * @returns {Buffer}
      */
-    _buildEnvelopeAAD(senderKpId, recipientKpId, ephPubDer) {
+    _buildEnvelopeAAD(senderKpId, recipientKpId, ephPubDer, version = 4) {
         return Buffer.from(JSON.stringify({
-            v: 3,
+            v: version,
             s: senderKpId.replace(/-/g, ''),
             r: recipientKpId.replace(/-/g, ''),
             e: ephPubDer.toString('base64'),
@@ -221,14 +225,16 @@ class CryptoService {
      * @param {string} recipientKpId      — UUID of the recipient's keypair
      * @param {string} senderPubKeyB64    — base64 DER SPKI public key of the sender
      * @param {string} recipientPubKeyB64 — base64 DER SPKI public key of the recipient
+     * @param {string} senderPrivKeyEnc   — at-rest encrypted private key of the sender (for signing)
      * @returns {{
      *   ephemeralPubKey: string,
      *   wrappedKeySender:    { iv: string, tag: string, ct: string },
      *   wrappedKeyRecipient: { iv: string, tag: string, ct: string },
-     *   messageEnc:          { iv: string, tag: string, ct: string }
+     *   messageEnc:          { iv: string, tag: string, ct: string },
+     *   sig: string
      * }} all values are base64-encoded
      */
-    encryptMessage(message, senderKpId, recipientKpId, senderPubKeyB64, recipientPubKeyB64) {
+    encryptMessage(message, senderKpId, recipientKpId, senderPubKeyB64, recipientPubKeyB64, senderPrivKeyEnc) {
         const senderPubDer    = Buffer.from(senderPubKeyB64, 'base64');
         const recipientPubDer = Buffer.from(recipientPubKeyB64, 'base64');
 
@@ -246,7 +252,18 @@ class CryptoService {
         const ephPubDer = ephPub.export({ type: 'spki', format: 'der' });
 
         // Build the canonical AAD envelope binding v, s, r, e for all GCM operations.
-        const aad = this._buildEnvelopeAAD(senderKpId, recipientKpId, ephPubDer);
+        const aad = this._buildEnvelopeAAD(senderKpId, recipientKpId, ephPubDer, 4);
+
+        // Sign the AAD with the sender's long-term private key to authenticate the sender.
+        let senderPrivDer;
+        let sig;
+        try {
+            senderPrivDer = this._decryptPrivateKey(senderPrivKeyEnc);
+            const senderPrivKey = crypto.createPrivateKey({ key: senderPrivDer, format: 'der', type: 'pkcs8' });
+            sig = crypto.sign('SHA256', aad, senderPrivKey);
+        } finally {
+            if (senderPrivDer) senderPrivDer.fill(0);
+        }
 
         // Compute two independent ECDH shared secrets — one for each party —
         // using the same ephemeral private key and each party's permanent public key.
@@ -261,10 +278,10 @@ class CryptoService {
 
         // Derive separate wrap keys from each secret using domain-separated HKDF labels.
         const wrapKeySender = Buffer.from(
-            crypto.hkdfSync('sha256', sharedSender,    Buffer.alloc(0), Buffer.from('sinca:v3:wrap:sender'), 32),
+            crypto.hkdfSync('sha256', sharedSender,    Buffer.alloc(0), Buffer.from('sinca:v4:wrap:sender'), 32),
         );
         const wrapKeyRecipient = Buffer.from(
-            crypto.hkdfSync('sha256', sharedRecipient, Buffer.alloc(0), Buffer.from('sinca:v3:wrap:recipient'), 32),
+            crypto.hkdfSync('sha256', sharedRecipient, Buffer.alloc(0), Buffer.from('sinca:v4:wrap:recipient'), 32),
         );
 
         // sessionKey — a completely random 32-byte symmetric key generated
@@ -311,6 +328,7 @@ class CryptoService {
                     tag: msgTag.toString('base64'),
                     ct:  msgCt.toString('base64'),
                 },
+                sig: sig.toString('base64'),
             };
         } finally {
             sessionKey.fill(0);
@@ -329,14 +347,15 @@ class CryptoService {
      * pass `false` when they are the recipient (uses kr). For self-encryption always
      * pass `false` (recipient path).
      *
-     * @param {{ eph: string, keySender: object, keyRecipient: object, msg: object }} parsed
+     * @param {{ eph: string, keySender: object, keyRecipient: object, msg: object, sig: string }} parsed
      *   — structured payload from `deserializePayload`
-     * @param {string}  ownPrivKeyEnc — at-rest encrypted private key of the decrypting party
-     * @param {boolean} isSender      — true to use the sender-wrapped key, false for recipient
+     * @param {string}  ownPrivKeyEnc  — at-rest encrypted private key of the decrypting party
+     * @param {boolean} isSender       — true to use the sender-wrapped key, false for recipient
+     * @param {string}  senderPubKeyB64 — base64 DER SPKI public key of the sender (for signature verification)
      * @returns {string} plaintext UTF-8 string
      * @throws {Error} if any GCM auth tag fails (wrong key or tampered data)
      */
-    decryptMessage(parsed, ownPrivKeyEnc, isSender) {
+    decryptMessage(parsed, ownPrivKeyEnc, isSender, senderPubKeyB64) {
         let privDer, shared, keyWrapKey, sessionKey;
         try {
             privDer = this._decryptPrivateKey(ownPrivKeyEnc);
@@ -346,18 +365,26 @@ class CryptoService {
             const ephPubDer  = b64('parsed.eph', parsed.eph);
             const ephPubKey  = crypto.createPublicKey({ key: ephPubDer, format: 'der', type: 'spki' });
 
+            // Verify the sender's ECDSA signature over the AAD before proceeding.
+            const senderPubDer = b64('senderPubKeyB64', senderPubKeyB64);
+            const senderPubKey = crypto.createPublicKey({ key: senderPubDer, format: 'der', type: 'spki' });
+            const aadForSig    = this._buildEnvelopeAAD(parsed.s, parsed.r, b64('parsed.eph', parsed.eph), 4);
+            const sigBuf       = b64('sig', parsed.sig);
+            const sigValid     = crypto.verify('SHA256', aadForSig, senderPubKey, sigBuf);
+            if (!sigValid) throw new Error('Sender signature verification failed');
+
             // Re-derive the ECDH shared secret using our permanent private key and
             // the ephemeral public key that was stored in the payload.
             shared = crypto.diffieHellman({ privateKey: ownPrivKey, publicKey: ephPubKey });
 
             // Use the same domain-separated label that was used during encryption.
-            const label = isSender ? 'sinca:v3:wrap:sender' : 'sinca:v3:wrap:recipient';
+            const label = isSender ? 'sinca:v4:wrap:sender' : 'sinca:v4:wrap:recipient';
             keyWrapKey = Buffer.from(
                 crypto.hkdfSync('sha256', shared, Buffer.alloc(0), Buffer.from(label), 32),
             );
 
             // Rebuild the canonical AAD envelope from the stored payload fields.
-            const aad = this._buildEnvelopeAAD(parsed.s, parsed.r, ephPubDer);
+            const aad = this._buildEnvelopeAAD(parsed.s, parsed.r, ephPubDer, 4);
 
             // Select the appropriate wrapped key based on the decryptor's role.
             const wrappedKey = isSender ? parsed.keySender : parsed.keyRecipient;
@@ -399,26 +426,28 @@ class CryptoService {
     /**
      * Serialize a payload to an opaque base64 string.
      *
-     * The inner JSON structure (v3):
+     * The inner JSON structure (v4):
      * ```json
-     * { "v":3, "s":"<senderKpId>", "r":"<recipientKpId>",
+     * { "v":4, "s":"<senderKpId>", "r":"<recipientKpId>",
      *   "e":"<ephPubKeyB64>",
      *   "ks":{"i":"<IV>","t":"<tag>","c":"<ct>"},
      *   "kr":{"i":"<IV>","t":"<tag>","c":"<ct>"},
-     *   "m": {"i":"<IV>","t":"<tag>","c":"<ct>"}  }
+     *   "m": {"i":"<IV>","t":"<tag>","c":"<ct>"},
+     *   "sig":"<ECDSA-P256-SHA256 signature over AAD>"  }
      * ```
      * `e` = ephemeral public key, `ks` = session key wrapped for sender,
-     * `kr` = session key wrapped for recipient, `m` = message ciphertext.
+     * `kr` = session key wrapped for recipient, `m` = message ciphertext,
+     * `sig` = sender ECDSA signature over the AAD envelope.
      * UUIDs stored without hyphens. The whole JSON is base64-encoded.
      *
      * @param {string} senderKpId    — UUID of the sender's keypair
      * @param {string} recipientKpId — UUID of the recipient's keypair
-     * @param {{ ephemeralPubKey: string, wrappedKeySender: object, wrappedKeyRecipient: object, messageEnc: object }} enc — from `encryptMessage`
+     * @param {{ ephemeralPubKey: string, wrappedKeySender: object, wrappedKeyRecipient: object, messageEnc: object, sig: string }} enc — from `encryptMessage`
      * @returns {string} opaque base64 string
      */
     serializePayload(senderKpId, recipientKpId, enc) {
         const json = JSON.stringify({
-            v: 3,
+            v: 4,
             s: senderKpId.replace(/-/g, ''),
             r: recipientKpId.replace(/-/g, ''),
             e: enc.ephemeralPubKey,
@@ -428,6 +457,8 @@ class CryptoService {
             kr: { i: enc.wrappedKeyRecipient.iv, t: enc.wrappedKeyRecipient.tag, c: enc.wrappedKeyRecipient.ct },
             // m = encrypted message components
             m:  { i: enc.messageEnc.iv, t: enc.messageEnc.tag, c: enc.messageEnc.ct },
+            // sig = ECDSA-P256-SHA256 sender signature over the AAD envelope
+            sig: enc.sig,
         });
         return Buffer.from(json).toString('base64');
     }
@@ -440,14 +471,15 @@ class CryptoService {
      *   s: string, r: string, eph: string,
      *   keySender:    { iv: string, tag: string, ct: string },
      *   keyRecipient: { iv: string, tag: string, ct: string },
-     *   msg:          { iv: string, tag: string, ct: string }
+     *   msg:          { iv: string, tag: string, ct: string },
+     *   sig: string
      * }} `s` and `r` are full UUID strings (hyphens restored)
      * @throws {Error} on invalid base64, unsupported version, or missing fields
      */
     deserializePayload(str) {
         // base64-decode back to JSON, then parse.
         const obj = JSON.parse(Buffer.from(str, 'base64').toString('utf8'));
-        if (obj.v !== 3) throw new Error('Unsupported payload version');
+        if (obj.v !== 4) throw new Error('Unsupported payload version');
         if (typeof obj.s !== 'string' || typeof obj.r !== 'string' || typeof obj.e !== 'string') {
             throw new TypeError('Malformed payload');
         }
@@ -477,6 +509,8 @@ class CryptoService {
         requireLen('msg.iv',  b64('msg.iv',  obj.m.i), 12);
         requireLen('msg.tag', b64('msg.tag', obj.m.t), 16);
         b64('msg.ct', obj.m.c);
+        if (typeof obj.sig !== 'string' || obj.sig.length === 0) throw new TypeError('Malformed signature');
+        b64('sig', obj.sig);
         // Validate that the ephemeral public key is parseable as SPKI.
         try {
             crypto.createPublicKey({ key: Buffer.from(obj.e, 'base64'), format: 'der', type: 'spki' });
@@ -498,6 +532,8 @@ class CryptoService {
             keyRecipient: { iv: obj.kr.i, tag: obj.kr.t, ct: obj.kr.c },
             // msg = message ciphertext; passed directly to decryptMessage
             msg:          { iv: obj.m.i,  tag: obj.m.t,  ct: obj.m.c  },
+            // sig = ECDSA-P256-SHA256 sender signature over the AAD envelope
+            sig: obj.sig,
         };
     }
 }

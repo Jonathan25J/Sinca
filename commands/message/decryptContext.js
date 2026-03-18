@@ -125,7 +125,7 @@ module.exports = {
         }
 
         try {
-            const plaintext = cryptoService.decryptMessage(parsed, ownKp.private_key_enc, !isRecipient);
+            const plaintext = cryptoService.decryptMessage(parsed, ownKp.private_key_enc, !isRecipient, senderKp.public_key);
             return interaction.editReply({
                 embeds: [embedBuilderFactory.create().setTitle('Decrypted Message').setDescription(plaintext)],
             });
@@ -179,8 +179,19 @@ async function autoDecryptMessage(interaction, parsed) {
         });
     }
 
+    // Always verify the sender's signature — fetch the sender keypair separately
+    // when the current user is the sender (otherKp is then the recipient).
+    const senderKp = ownKp.is_recipient
+        ? otherKp
+        : await keypairService.getKeypairById(parsed.s);
+    if (!senderKp) {
+        return interaction.editReply({
+            embeds: [embedBuilderFactory.create().setDescription("The sender's keypair no longer exists.")],
+        });
+    }
+
     try {
-        const plaintext = cryptoService.decryptMessage(parsed, ownKp.private_key_enc, !ownKp.is_recipient);
+        const plaintext = cryptoService.decryptMessage(parsed, ownKp.private_key_enc, !ownKp.is_recipient, senderKp.public_key);
         return interaction.editReply({
             embeds: [embedBuilderFactory.create().setTitle('Decrypted Message').setDescription(plaintext)],
         });

@@ -28,6 +28,7 @@ utils/
   factory/
     EmbedBuilderFactory.js # EmbedBuilderFactory singleton — pre-colors every embed
   provisioning/
+    SecretsProvisioning.js # SecretsProvisioning singleton — loads dotenv + Docker secrets at startup
     UserProvisioning.js # UserProvisioning singleton — ensures default & daily keypairs once per calendar day
     ConstantProvisioning.js        # Shared constants (UUID_RE, RESERVED_NAMES, MAX_PLAINTEXT_LEN)
   helpers/
@@ -103,12 +104,13 @@ database/
 | `index.js` | Bootstraps the discord.js `Client`, dynamically loads commands from `commands/` and event handlers from `events/`, then logs in. |
 | `deploy-commands.js` | Standalone CLI script — reads the same `commands/` directory and registers all slash commands with Discord via the REST API. Run separately before or after deployment. |
 | `logger.js` | Shared singleton logger (Winston). All modules import this directly. |
-| `CryptoService.js` | Pure utility: ECDH P-256 keypair generation, ECIES hybrid message encryption (ephemeral keypair + dual wrapped session key for sender and recipient, providing forward secrecy), AES-256-GCM with AAD (ephemeral public key bound to all GCM operations), sensitive buffer zeroing, private-key at-rest encryption via `KEY_ENCRYPTION_KEY`, and payload serialization (v3).
+| `CryptoService.js` | Pure utility: ECDH P-256 keypair generation, ECIES hybrid message encryption (ephemeral keypair + dual wrapped session key for sender and recipient, providing forward secrecy), AES-256-GCM with AAD (ephemeral public key bound to all GCM operations), ECDSA-P256 sender authentication (signature over AAD stored in payload and verified on decrypt), sensitive buffer zeroing, private-key at-rest encryption via `KEY_ENCRYPTION_KEY`, and payload serialization (v4).
 | `EmbedBuilderFactory.js` | Singleton factory. `create()` returns a new `EmbedBuilder` pre-configured with the bot's default colour. |
 | `UserProvisioning.js` | Singleton called once per interaction in `interactionCreate.js`. Maintains an in-memory `Map<userId, dateString>` cache; on first call each calendar day it invokes `keypairService.provisionUserKeypairs(userId)` to ensure default and daily keypairs exist, then caches the result so subsequent interactions skip the database round-trip. |
 | `CommandValidationHelper.js` | Singleton exposing shared validation helpers for slash commands. `validateNameOrId(interaction, name, id)` checks mutual exclusivity, sends an error embed if invalid, and returns a boolean. |
 | `MessageContextHelper.js` | Shared singleton helper for context menu commands. `fetchTargetMessage` fetches the source message from a channel. `resolveKeypairByName` looks up a keypair by name and replies with an error embed on failure. |
 | `Constants.js` | Singleton holding shared constants: `UUID_RE`, `RESERVED_NAMES`, `MAX_PLAINTEXT_LEN`. Lives in `utils/provisioning/`. |
+| `SecretsProvisioning.js` | Singleton that loads all application configuration at startup. Calls `dotenv` for non-sensitive values, then reads 4 Docker secret files (`APP_TOKEN`, `APP_CLIENT_ID`, `KEY_ENCRYPTION_KEY`, `POSTGRES_PASSWORD`) from `SECRETS_DIR` (`/run/secrets` in Docker; `./secrets` locally via `.env`). |
 | `databaseManagement.js` | Holds a `pg.Pool` singleton, exposes `executeQuery`, `pool`, `withClient`, and `withTransaction`. `withClient(fn)` acquires a pool client, passes it to `fn`, then releases it in `finally`. `withTransaction(fn)` additionally wraps `fn` in BEGIN/COMMIT with automatic ROLLBACK on error. |
 | `userService.js` | Singleton service wrapping CRUD operations on the `discord_user` table. Each method acquires its own client via `withClient`. |
 | `keypairService.js` | Manages EC keypairs. `provisionUserKeypairs(userId)` idempotently upserts the user row, provisions a permanent default keypair, and rotates the daily keypair — all in a single transaction. Provides create/list/remove/rename/lookup/share/import operations via `withClient`. Internally uses `_findUserKeypair(client, userId, selector)` and `_guardMutableKeypair(client, userId, selector, action)` helpers to centralise lookup and default/daily guard logic. Keypairs have a single UUID primary key; imported keypairs get a fresh UUID but carry the original keypair's UUID in `share_id`, allowing decryption of messages encrypted to the original ID. `getKeypairById(id)` looks up any keypair row by UUID; callers enforce ownership constraints via the returned `user_id` field. |
@@ -117,7 +119,7 @@ database/
 | `encrypt.js` | `/message encrypt` now accepts `keypair` as optional. If omitted, falls back to the channel mapping for the current channel. If neither is available, an error is returned. Receiver falls back to channel mapping receiver if not provided; defaults to self-encrypt if no receiver anywhere. |
 | `settingsCommand` (`commands/settings/`) | `/settings auto-decrypt` persists the `auto_decrypt` boolean on the `discord_user` row. When enabled, the "Decrypt Message" context menu command automatically resolves the correct keypair and decrypts without showing a modal. |
 | `passwordService.js` | Singleton scrypt helper. `hashPassword(password)` generates a salted hash; `verifyPassword(password, stored)` does a timing-safe comparison. Used by `keypairService` for keypair sharing. |
-| `crypto.js` | Pure utility module: ECDH P-256 keypair generation, ECIES hybrid message encryption (ephemeral keypair + dual wrapped session key for sender and recipient, providing forward secrecy), AES-256-GCM with AAD (ephemeral public key bound to all GCM operations), sensitive buffer zeroing, private-key at-rest encryption via `KEY_ENCRYPTION_KEY`, and payload serialization (v3).
+| `crypto.js` | Pure utility module: ECDH P-256 keypair generation, ECIES hybrid message encryption (ephemeral keypair + dual wrapped session key for sender and recipient, providing forward secrecy), AES-256-GCM with AAD (ephemeral public key bound to all GCM operations), ECDSA-P256 sender authentication, sensitive buffer zeroing, private-key at-rest encryption via `KEY_ENCRYPTION_KEY`, and payload serialization (v4).
 ---
 
 # Entry Points
@@ -145,6 +147,7 @@ database/
 - All modules depend on `logger.js` for logging.
 - `userService.js`, `keypairService.js`, and `keymappingService.js` depend on `databaseManagement.js`.
 - `keypairService.js` depends on `utils/services/CryptoService.js` for keypair generation.
+- `utils/provisioning/SecretsProvisioning.js` is required by `index.js`, `deploy-commands.js`, `CryptoService.js`, `databaseManagement.js`, and `runner.js` to load secrets at startup.
 - `utils/provisioning/UserProvisioning.js` depends on `keypairService.js` and is consumed only by `events/interactionCreate.js`.
 - `utils/helpers/CommandValidationHelper.js` depends on `utils/factory/EmbedBuilderFactory.js` and is consumed by keypair and keymapping subcommands that accept name/id options.
 - `utils/helpers/MessageContextHelper.js` depends on `utils/factory/EmbedBuilderFactory.js` and `keypairService.js`; consumed by `decryptContext.js`.

@@ -52,24 +52,79 @@ The Sinca app allows users to encrypt their messages on Discord. Users can creat
 It's not possible to invite this app.
 
 ## Hosting
-- Have [Node](https://nodejs.org/en) and [Docker Engine](https://docs.docker.com/engine/) installed
-- Create a `.env` file in the root folder with the following content:
+
+### Prerequisites
+- [Node.js](https://nodejs.org/en) (v20 or later)
+- [Docker Engine](https://docs.docker.com/engine/) with Docker Compose
+
+### 1 — Create a Discord application and bot
+1. Go to the [Discord Developer Portal](https://discord.com/developers/applications) and create a new application.
+2. Open the **Bot** tab and click **Reset Token** to generate a bot token. Copy it — this is your `APP_TOKEN`.
+3. On the **OAuth2** tab, copy the **Client ID** — this is your `APP_CLIENT_ID`.
+4. Under **Bot**, enable the **Message Content Intent** if the bot should read message content.
+
+### 2 — Clone the repository
+```sh
+git clone https://github.com/Jonathan25J/Sinca.git
+cd Sinca
+```
+
+### 3 — Install Node.js dependencies
+```sh
+npm install
+```
+
+### 4 — Generate KEY_ENCRYPTION_KEY
+The `KEY_ENCRYPTION_KEY` is a 64-character hex string (32 bytes) used to encrypt private keys at rest. Generate one with:
+```sh
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+Keep this value secret and back it up — losing it makes all stored private keys unrecoverable.
+
+### 5 — Create the secrets directory
+Sensitive values are read from individual files in a `secrets/` directory. Create the directory and write one value per file (no trailing newline needed, but one is fine):
+
+```sh
+mkdir secrets
+echo -n "your-bot-token"          > secrets/app_token
+echo -n "your-client-id"          > secrets/app_client_id
+echo -n "your-kek-hex-string"    > secrets/key_encryption_key
+echo -n "your-db-password"        > secrets/postgres_password
+```
+
+On Windows (PowerShell):
+```powershell
+New-Item -ItemType Directory secrets
+"your-bot-token"       | Set-Content secrets/app_token          -NoNewline
+"your-client-id"       | Set-Content secrets/app_client_id      -NoNewline
+"your-kek-hex-string"  | Set-Content secrets/key_encryption_key -NoNewline
+"your-db-password"     | Set-Content secrets/postgres_password  -NoNewline
+```
+
+### 6 — Create the .env file
+Non-sensitive configuration lives in `.env` at the project root. `SECRETS_DIR` tells the app where to find the secret files locally (Docker Compose mounts them at `/run/secrets` automatically):
+
 ```env
-# APP
-APP_TOKEN=
-APP_CLIENT_ID=
+# Application
+SECRETS_DIR=./secrets
 
-KEY_ENCRYPTION_KEY=
-
-# Database
-POSTGRES_DB=
-POSTGRES_USER=
-POSTGRES_PASSWORD=
+# Database (non-sensitive)
+POSTGRES_DB=sinca
+POSTGRES_USER=sinca
 
 ## Internal
-DB_HOST=
-DB_PORT=
+DB_HOST=postgres
+DB_PORT=5432
 ```
-- Fill the fields with the required information, the encryption key needs to be 64-character hex string
-- Run `docker compose up -d`
-- Run `node deploy-commands`
+
+### 7 — Start the services
+```sh
+docker compose up -d
+```
+This starts PostgreSQL and the bot container. Database migrations run automatically on startup.
+
+### 8 — Register slash commands
+Run this once (and again whenever commands are added or changed):
+```sh
+node deploy-commands.js
+```

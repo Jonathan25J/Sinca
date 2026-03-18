@@ -14,6 +14,7 @@ You are a senior software developer. Apply professional standards to every chang
 Update the following files when needed after making any changes:
 - `.agents/context/architecture.md`
 - `.agents/rules/code/conventions.md`
+- `readme.md`
 
 When updating any file:
 - **Read first, then update**: Always read the full current content before making any edits

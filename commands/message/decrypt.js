@@ -69,6 +69,7 @@ module.exports = {
                 parsed,
                 ownKp.private_key_enc,
                 !isRecipient,
+                senderKp.public_key,
             );
             return interaction.editReply({ embeds: [embedBuilderFactory.create().setTitle('Decrypted Message').setDescription(plaintext)] });
         } catch {
