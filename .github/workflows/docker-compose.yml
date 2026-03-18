@@ -14,16 +14,20 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Create .env file with secrets
+      - name: Create .env file
         run: |
-          echo "APP_TOKEN=${{ secrets.APP_TOKEN }}" >> .env
-          echo "APP_CLIENT_ID=${{ secrets.APP_CLIENT_ID }}" >> .env
-          echo "KEY_ENCRYPTION_KEY=${{ secrets.KEY_ENCRYPTION_KEY }}" >> .env
-          echo "DB_HOST=${{ secrets.DB_HOST }}" >> .env
           echo "POSTGRES_DB=${{ secrets.POSTGRES_DB }}" >> .env
-          echo "DB_PORT=${{ secrets.DB_PORT }}" >> .env
           echo "POSTGRES_USER=${{ secrets.POSTGRES_USER }}" >> .env
-          echo "POSTGRES_PASSWORD=${{ secrets.POSTGRES_PASSWORD }}" >> .env
+          echo "DB_HOST=database" >> .env
+          echo "DB_PORT=5432" >> .env
+
+      - name: Create secrets directory
+        run: |
+          mkdir -p secrets
+          printf '%s' "${{ secrets.APP_TOKEN }}"          > secrets/app_token
+          printf '%s' "${{ secrets.APP_CLIENT_ID }}"      > secrets/app_client_id
+          printf '%s' "${{ secrets.KEY_ENCRYPTION_KEY }}" > secrets/key_encryption_key
+          printf '%s' "${{ secrets.POSTGRES_PASSWORD }}"  > secrets/postgres_password
 
       - name: Pull Docker images
         run: docker compose -f ./docker-compose.yml pull          

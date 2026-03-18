@@ -1,6 +1,7 @@
 # General
 node_modules/*
 .env
+secrets/
 
 # Database
 database/data/*

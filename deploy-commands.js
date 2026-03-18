@@ -2,7 +2,7 @@ const { REST, Routes, SlashCommandSubcommandBuilder } = require('discord.js');
 const fs = require('node:fs');
 const path = require('node:path');
 const logger = require('./logger');
-require('dotenv').config();
+require('./utils/provisioning/SecretsProvisioning');
 
 const commands = [];
 // Grab all the command folders from the commands directory you created earlier
