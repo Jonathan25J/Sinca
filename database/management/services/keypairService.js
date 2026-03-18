@@ -24,9 +24,9 @@ class KeypairService {
         const kp = cryptoService.generateKeypair();
         await dbm.executeQuery(
             client,
-            `INSERT INTO keypair (user_id, name, public_key, private_key_enc, is_default)
-             VALUES ($1, 'default', $2, $3, TRUE)`,
-            [userId, kp.publicKey, kp.privateKeyEnc],
+            `INSERT INTO keypair (user_id, name, public_key, private_key_enc, signing_public_key, signing_private_key_enc, is_default)
+             VALUES ($1, 'default', $2, $3, $4, $5, TRUE)`,
+            [userId, kp.publicKey, kp.privateKeyEnc, kp.signingPublicKey, kp.signingPrivateKeyEnc],
         );
         logger.debug(`Created default keypair for user ${userId}`);
     }
@@ -49,9 +49,9 @@ class KeypairService {
             const kp = cryptoService.generateKeypair();
             await dbm.executeQuery(
                 client,
-                `INSERT INTO keypair (user_id, name, public_key, private_key_enc, is_daily)
-                 VALUES ($1, 'daily', $2, $3, TRUE)`,
-                [userId, kp.publicKey, kp.privateKeyEnc],
+                `INSERT INTO keypair (user_id, name, public_key, private_key_enc, signing_public_key, signing_private_key_enc, is_daily)
+                 VALUES ($1, 'daily', $2, $3, $4, $5, TRUE)`,
+                [userId, kp.publicKey, kp.privateKeyEnc, kp.signingPublicKey, kp.signingPrivateKeyEnc],
             );
             logger.debug(`Created daily keypair for user ${userId}`);
             return;
@@ -62,9 +62,9 @@ class KeypairService {
             const kp = cryptoService.generateKeypair();
             await dbm.executeQuery(
                 client,
-                `UPDATE keypair SET public_key = $1, private_key_enc = $2, created_at = NOW()
-                 WHERE id = $3`,
-                [kp.publicKey, kp.privateKeyEnc, existing.id],
+                `UPDATE keypair SET public_key = $1, private_key_enc = $2, signing_public_key = $3, signing_private_key_enc = $4, created_at = NOW()
+                 WHERE id = $5`,
+                [kp.publicKey, kp.privateKeyEnc, kp.signingPublicKey, kp.signingPrivateKeyEnc, existing.id],
             );
             logger.info(`Rotated daily keypair for user ${userId}`);
         }
@@ -148,9 +148,9 @@ class KeypairService {
         return dbm.withClient(async (client) => {
             const rows = await dbm.executeQuery(
                 client,
-                `INSERT INTO keypair (user_id, name, public_key, private_key_enc)
-                 VALUES ($1, $2, $3, $4) RETURNING id`,
-                [userId, name, kp.publicKey, kp.privateKeyEnc],
+                `INSERT INTO keypair (user_id, name, public_key, private_key_enc, signing_public_key, signing_private_key_enc)
+                 VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+                [userId, name, kp.publicKey, kp.privateKeyEnc, kp.signingPublicKey, kp.signingPrivateKeyEnc],
             );
             return rows[0].id;
         });
@@ -204,7 +204,7 @@ class KeypairService {
         return dbm.withClient((client) =>
             dbm.executeQuery(
                 client,
-                'SELECT id, name, public_key, private_key_enc, share_id FROM keypair WHERE user_id = $1 AND name = $2',
+                'SELECT id, name, public_key, private_key_enc, signing_public_key, signing_private_key_enc, share_id FROM keypair WHERE user_id = $1 AND name = $2',
                 [userId, name],
             ).then(rows => rows[0] ?? null),
         );
@@ -220,7 +220,7 @@ class KeypairService {
         return dbm.withClient((client) =>
             dbm.executeQuery(
                 client,
-                'SELECT id, name, user_id, public_key, share_id FROM keypair WHERE id = $1 LIMIT 1',
+                'SELECT id, name, user_id, public_key, signing_public_key, share_id FROM keypair WHERE id = $1 LIMIT 1',
                 [id],
             ).then(rows => rows[0] ?? null),
         );
@@ -323,7 +323,7 @@ class KeypairService {
         return dbm.withClient(async (client) => {
             const rows = await dbm.executeQuery(
                 client,
-                `SELECT id, user_id, name, public_key, private_key_enc, share_password_hash
+                `SELECT id, user_id, name, public_key, private_key_enc, signing_public_key, signing_private_key_enc, share_password_hash
                  FROM keypair WHERE id = $1 AND is_shared = TRUE`,
                 [keypairId],
             );
@@ -339,9 +339,9 @@ class KeypairService {
             try {
                 const newRows = await dbm.executeQuery(
                     client,
-                    `INSERT INTO keypair (user_id, name, public_key, private_key_enc, share_id)
-                     VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-                    [importingUserId, importName, kp.public_key, kp.private_key_enc, keypairId],
+                    `INSERT INTO keypair (user_id, name, public_key, private_key_enc, signing_public_key, signing_private_key_enc, share_id)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+                    [importingUserId, importName, kp.public_key, kp.private_key_enc, kp.signing_public_key, kp.signing_private_key_enc, keypairId],
                 );
                 return { success: true, id: newRows[0].id, name: importName };
             } catch (err) {
@@ -366,8 +366,8 @@ class KeypairService {
             dbm.executeQuery(
                 client,
                 id
-                    ? 'SELECT id, name, public_key, private_key_enc FROM keypair WHERE id = $1 AND user_id = $2'
-                    : 'SELECT id, name, public_key, private_key_enc FROM keypair WHERE name = $1 AND user_id = $2',
+                    ? 'SELECT id, name, public_key, private_key_enc, signing_public_key, signing_private_key_enc FROM keypair WHERE id = $1 AND user_id = $2'
+                    : 'SELECT id, name, public_key, private_key_enc, signing_public_key, signing_private_key_enc FROM keypair WHERE name = $1 AND user_id = $2',
                 id ? [id, userId] : [name, userId],
             ).then(rows => rows[0] ?? null),
         );

@@ -125,7 +125,7 @@ module.exports = {
         }
 
         try {
-            const plaintext = cryptoService.decryptMessage(parsed, ownKp.private_key_enc, !isRecipient, senderKp.public_key);
+            const plaintext = cryptoService.decryptMessage(parsed, ownKp.private_key_enc, !isRecipient, senderKp.signing_public_key);
             return interaction.editReply({
                 embeds: [embedBuilderFactory.create().setTitle('Decrypted Message').setDescription(plaintext)],
             });
@@ -191,7 +191,7 @@ async function autoDecryptMessage(interaction, parsed) {
     }
 
     try {
-        const plaintext = cryptoService.decryptMessage(parsed, ownKp.private_key_enc, !ownKp.is_recipient, senderKp.public_key);
+        const plaintext = cryptoService.decryptMessage(parsed, ownKp.private_key_enc, !ownKp.is_recipient, senderKp.signing_public_key);
         return interaction.editReply({
             embeds: [embedBuilderFactory.create().setTitle('Decrypted Message').setDescription(plaintext)],
         });
