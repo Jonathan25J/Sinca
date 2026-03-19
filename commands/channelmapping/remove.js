@@ -5,25 +5,28 @@ const embedBuilderFactory   = require('../../utils/factory/EmbedBuilderFactory')
 module.exports = {
     data: new SlashCommandSubcommandBuilder()
         .setName('remove')
-        .setDescription('Remove the channel mapping for a channel')
+        .setDescription('Remove a channel mapping')
         .addStringOption(opt => opt
-            .setName('channel_id')
-            .setDescription('Channel ID (defaults to the current channel)')
-            .setRequired(false),
+            .setName('name')
+            .setDescription('Name of the channel mapping to remove')
+            .setRequired(true)
+            .setMinLength(1)
+            .setMaxLength(100),
         ),
 
     /**
-     * Removes the channel mapping for the given (or current) channel.
+     * Removes a channel mapping by name. If the removed mapping was the
+     * default, the oldest remaining mapping for the channel is promoted.
      *
      * @param {import('discord.js').ChatInputCommandInteraction} interaction
      */
     async execute(interaction) {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-        const userId    = interaction.user.id;
-        const channelId = interaction.options.getString('channel_id')?.trim() ?? interaction.channelId;
+        const userId = interaction.user.id;
+        const name   = interaction.options.getString('name', true).trim();
 
-        const result = await channelmappingService.removeChannelMapping(userId, channelId);
+        const result = await channelmappingService.removeChannelMapping(userId, name);
         return interaction.editReply({
             embeds: [embedBuilderFactory.create().setDescription(result.success ? 'Channel mapping removed.' : result.reason)],
         });

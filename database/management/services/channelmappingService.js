@@ -1,37 +1,46 @@
 const dbm = require('../databaseManagement');
 
 /**
- * ChannelmappingService manages per-channel default keypair configurations.
+ * ChannelmappingService manages per-channel keypair configurations.
  * A channel mapping stores the sender keypair and an optional receiver keypair
- * for a specific (user, channel) pair, allowing /message encrypt to work with
- * only a content argument when a mapping is present.
+ * for a specific (user, channel) combination. Multiple mappings may exist per
+ * channel; exactly one is marked as the default and used by /message encrypt
+ * when no explicit mapping is specified.
  */
 class ChannelmappingService {
 
     /**
-     * Create a channel mapping for a user and channel. Only one mapping is
-     * allowed per (user_id, channel_id) pair.
+     * Create a channel mapping for a user and channel. The first mapping
+     * created for a (user, channel) pair is automatically set as default.
      *
      * @param {string} userId - The Discord user snowflake ID.
+     * @param {string} name - User-chosen name for this channel mapping.
      * @param {string} channelId - The Discord channel snowflake ID.
      * @param {string} senderKeypairId - UUID of the user's own keypair.
      * @param {string|null} receiverKeypairId - UUID of the recipient keypair, or null.
      * @param {string|null} receiverKeymappingId - UUID of the keymapping used to resolve the receiver, or null.
-     * @returns {Promise<{ success: boolean, reason?: string, id?: string }>}
+     * @returns {Promise<{ success: boolean, reason?: string, id?: string, isDefault?: boolean }>}
      */
-    async createChannelMapping(userId, channelId, senderKeypairId, receiverKeypairId, receiverKeymappingId) {
-        return dbm.withClient(async (client) => {
+    async createChannelMapping(userId, name, channelId, senderKeypairId, receiverKeypairId, receiverKeymappingId) {
+        return dbm.withTransaction(async (client) => {
+            const existing = await dbm.executeQuery(
+                client,
+                'SELECT id FROM channelmapping WHERE user_id = $1 AND channel_id = $2 LIMIT 1',
+                [userId, channelId],
+            );
+            const isDefault = existing.length === 0;
+
             try {
                 const rows = await dbm.executeQuery(
                     client,
-                    `INSERT INTO channelmapping (user_id, channel_id, sender_keypair_id, receiver_keypair_id, receiver_keymapping_id)
-                     VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-                    [userId, channelId, senderKeypairId, receiverKeypairId ?? null, receiverKeymappingId ?? null],
+                    `INSERT INTO channelmapping (user_id, name, channel_id, sender_keypair_id, receiver_keypair_id, receiver_keymapping_id, is_default)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+                    [userId, name, channelId, senderKeypairId, receiverKeypairId ?? null, receiverKeymappingId ?? null, isDefault],
                 );
-                return { success: true, id: rows[0].id };
+                return { success: true, id: rows[0].id, isDefault };
             } catch (err) {
                 if (err.code === '23505') {
-                    return { success: false, reason: 'A channel mapping already exists for this channel. Use `/channelmapping edit` to update it.' };
+                    return { success: false, reason: `A channel mapping named \`${name}\` already exists.` };
                 }
                 throw err;
             }
@@ -39,7 +48,7 @@ class ChannelmappingService {
     }
 
     /**
-     * Retrieve the channel mapping for a specific user and channel.
+     * Retrieve the default channel mapping for a specific user and channel.
      *
      * @param {string} userId - The Discord user snowflake ID.
      * @param {string} channelId - The Discord channel snowflake ID.
@@ -49,9 +58,27 @@ class ChannelmappingService {
         return dbm.withClient((client) =>
             dbm.executeQuery(
                 client,
-                `SELECT id, channel_id, sender_keypair_id, receiver_keypair_id, receiver_keymapping_id
-                 FROM channelmapping WHERE user_id = $1 AND channel_id = $2`,
+                `SELECT id, channel_id, sender_keypair_id, receiver_keypair_id, receiver_keymapping_id, is_default
+                 FROM channelmapping WHERE user_id = $1 AND channel_id = $2 AND is_default = TRUE`,
                 [userId, channelId],
+            ).then(rows => rows[0] ?? null),
+        );
+    }
+
+    /**
+     * Retrieve a specific channel mapping by name, verifying ownership.
+     *
+     * @param {string} userId - The Discord user snowflake ID.
+     * @param {string} name - Name of the channel mapping.
+     * @returns {Promise<object|null>} The channelmapping row, or null if not found.
+     */
+    async getChannelMappingByName(userId, name) {
+        return dbm.withClient((client) =>
+            dbm.executeQuery(
+                client,
+                `SELECT id, name, channel_id, sender_keypair_id, receiver_keypair_id, receiver_keymapping_id, is_default
+                 FROM channelmapping WHERE user_id = $1 AND name = $2`,
+                [userId, name],
             ).then(rows => rows[0] ?? null),
         );
     }
@@ -69,6 +96,8 @@ class ChannelmappingService {
                 client,
                 `SELECT cm.id,
                         cm.channel_id,
+                        cm.name,
+                        cm.is_default,
                         cm.sender_keypair_id,
                         sk.name  AS sender_keypair_name,
                         cm.receiver_keypair_id,
@@ -80,55 +109,80 @@ class ChannelmappingService {
                  LEFT JOIN keypair rk ON rk.id = cm.receiver_keypair_id
                  LEFT JOIN keymapping km ON km.id = cm.receiver_keymapping_id
                  WHERE cm.user_id = $1
-                 ORDER BY cm.channel_id ASC`,
+                 ORDER BY cm.channel_id ASC, cm.is_default DESC, cm.created_at ASC`,
                 [userId],
             ),
         );
     }
 
     /**
-     * Remove the channel mapping for a specific user and channel.
+     * Remove a channel mapping by name. If the removed mapping was the
+     * default, the oldest remaining mapping for the same channel is promoted.
      *
      * @param {string} userId - The Discord user snowflake ID.
-     * @param {string} channelId - The Discord channel snowflake ID.
+     * @param {string} name - Name of the channel mapping to remove.
      * @returns {Promise<{ success: boolean, reason?: string }>}
      */
-    async removeChannelMapping(userId, channelId) {
-        return dbm.withClient(async (client) => {
+    async removeChannelMapping(userId, name) {
+        return dbm.withTransaction(async (client) => {
             const rows = await dbm.executeQuery(
                 client,
-                'SELECT id FROM channelmapping WHERE user_id = $1 AND channel_id = $2',
-                [userId, channelId],
+                'SELECT id, channel_id, is_default FROM channelmapping WHERE user_id = $1 AND name = $2',
+                [userId, name],
             );
-            if (!rows.length) return { success: false, reason: 'No channel mapping found for this channel.' };
-            await dbm.executeQuery(client, 'DELETE FROM channelmapping WHERE id = $1', [rows[0].id]);
+            if (!rows.length) return { success: false, reason: `No channel mapping named \`${name}\` found.` };
+
+            const mapping = rows[0];
+            await dbm.executeQuery(client, 'DELETE FROM channelmapping WHERE id = $1', [mapping.id]);
+
+            if (mapping.is_default) {
+                await dbm.executeQuery(
+                    client,
+                    `UPDATE channelmapping SET is_default = TRUE
+                     WHERE id = (
+                         SELECT id FROM channelmapping
+                         WHERE user_id = $1 AND channel_id = $2
+                         ORDER BY created_at ASC LIMIT 1
+                     )`,
+                    [userId, mapping.channel_id],
+                );
+            }
             return { success: true };
         });
     }
 
     /**
-     * Edit an existing channel mapping. Pass `undefined` for fields that should
-     * not change. Pass `null` for receiverData to clear the receiver keypair.
+     * Edit an existing channel mapping identified by name. Pass `undefined`
+     * for fields that should not change. Pass `null` for receiverData to clear
+     * the receiver keypair. Setting `isDefault` to true promotes this mapping
+     * and demotes the previous default for the same channel.
      *
      * @param {string} userId - The Discord user snowflake ID.
-     * @param {string} channelId - The Discord channel snowflake ID.
+     * @param {string} name - Name of the channel mapping to edit.
+     * @param {string|null} newName - New name for the mapping, or null to leave unchanged.
      * @param {string|undefined} senderKeypairId - New sender keypair UUID, or undefined to leave unchanged.
      * @param {{ keypairId: string, keymappingId: string|null }|null|undefined} receiverData
      *   - Object to set receiver, null to clear, undefined to leave unchanged.
+     * @param {boolean|undefined} isDefault - Set to true to make this mapping the default. Cannot be set to false.
      * @returns {Promise<{ success: boolean, reason?: string }>}
      */
-    async editChannelMapping(userId, channelId, senderKeypairId, receiverData) {
-        return dbm.withClient(async (client) => {
+    async editChannelMapping(userId, name, newName, senderKeypairId, receiverData, isDefault) {
+        return dbm.withTransaction(async (client) => {
             const existing = await dbm.executeQuery(
                 client,
-                'SELECT id FROM channelmapping WHERE user_id = $1 AND channel_id = $2',
-                [userId, channelId],
+                'SELECT id, channel_id, is_default FROM channelmapping WHERE user_id = $1 AND name = $2',
+                [userId, name],
             );
-            if (!existing.length) return { success: false, reason: 'No channel mapping found for this channel.' };
+            if (!existing.length) return { success: false, reason: `No channel mapping named \`${name}\` found.` };
 
             const setClauses = [];
             const params     = [];
             let   p          = 1;
+
+            if (newName !== null) {
+                setClauses.push(`name = $${p++}`);
+                params.push(newName);
+            }
 
             if (senderKeypairId !== undefined) {
                 setClauses.push(`sender_keypair_id = $${p++}`);
@@ -143,14 +197,31 @@ class ChannelmappingService {
                 params.push(receiverData.keypairId, receiverData.keymappingId ?? null);
             }
 
+            if (isDefault === true && !existing[0].is_default) {
+                await dbm.executeQuery(
+                    client,
+                    'UPDATE channelmapping SET is_default = FALSE WHERE user_id = $1 AND channel_id = $2 AND id != $3',
+                    [userId, existing[0].channel_id, existing[0].id],
+                );
+                setClauses.push(`is_default = $${p++}`);
+                params.push(true);
+            }
+
             if (!setClauses.length) return { success: false, reason: 'Nothing to update.' };
 
             params.push(existing[0].id);
-            await dbm.executeQuery(
-                client,
-                `UPDATE channelmapping SET ${setClauses.join(', ')} WHERE id = $${p}`,
-                params,
-            );
+            try {
+                await dbm.executeQuery(
+                    client,
+                    `UPDATE channelmapping SET ${setClauses.join(', ')} WHERE id = $${p}`,
+                    params,
+                );
+            } catch (err) {
+                if (err.code === '23505') {
+                    return { success: false, reason: `A channel mapping named \`${newName}\` already exists.` };
+                }
+                throw err;
+            }
             return { success: true };
         });
     }

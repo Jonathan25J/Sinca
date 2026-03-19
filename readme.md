@@ -35,13 +35,13 @@ The Sinca app allows users to encrypt their messages on Discord. Users can creat
 	- `/keymapping rename`: Rename an existing keymapping.
 
 - **Channel mapping commands (/channelmapping ...)**:
-	- `/channelmapping create`: Set default sender (and optional receiver) keypairs for a channel, so `/message encrypt` only requires the message content.
-	- `/channelmapping list`: List existing channel mappings.
-	- `/channelmapping remove`: Remove the channel mapping for a channel.
-	- `/channelmapping edit`: Update the sender keypair, receiver keypair, or clear the receiver of an existing channel mapping.
+	- `/channelmapping create`: Create a named channel mapping with sender (and optional receiver) keypairs for a channel. The first mapping per channel is automatically the default, used by `/message encrypt` when no keypair is specified.
+	- `/channelmapping list`: List existing channel mappings (shows name, default status, and keypair info).
+	- `/channelmapping remove`: Remove a channel mapping by name. If the removed mapping was the default, the oldest remaining one is promoted.
+	- `/channelmapping edit`: Update the sender keypair, receiver keypair, clear the receiver, or set a mapping as the new default (identified by name).
 
 - **Message commands (/message ...)**:
-	- `/message encrypt`: Encrypt a message. Provide content only when a channel mapping is configured; otherwise also supply a sender keypair and optional receiver keypair.
+	- `/message encrypt`: Encrypt a message. Provide content only when a channel mapping is configured; otherwise also supply a sender keypair and optional receiver keypair. Optionally specify a `channelmapping` name to use a non-default channel mapping.
 	- `/message decrypt`: Decrypt a message using a selected keypair.
 	- `/message decrypt-context`: Decrypt message using the app menu.
 

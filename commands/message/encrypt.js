@@ -27,6 +27,11 @@ module.exports = {
             .setDescription("Keypair ID or keymapping name of the recipient (leave empty to encrypt only for yourself)")
             .setRequired(false),
         )
+        .addStringOption(opt => opt
+            .setName('channelmapping')
+            .setDescription('Channel mapping name to use instead of the default')
+            .setRequired(false),
+        )
         .addUserOption(opt => opt
             .setName('user')
             .setDescription('User to mention in the encrypted message')
@@ -36,17 +41,16 @@ module.exports = {
     async execute(interaction) {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-        const user            = interaction.user;
-        const userId          = user.id;
-        const content         = interaction.options.getString('content', true);
-        const keypairInput    = interaction.options.getString('keypair')?.trim() ?? null;
-        const receiverInput   = interaction.options.getString('receiver_keypair')?.trim() ?? null;
-        const mentionUser     = interaction.options.getUser('user') ?? null;
+        const user                = interaction.user;
+        const userId              = user.id;
+        const content             = interaction.options.getString('content', true);
+        const keypairInput        = interaction.options.getString('keypair')?.trim() ?? null;
+        const receiverInput       = interaction.options.getString('receiver_keypair')?.trim() ?? null;
+        const channelmappingInput = interaction.options.getString('channelmapping')?.trim() ?? null;
+        const mentionUser         = interaction.options.getUser('user') ?? null;
 
-        // Fetch the channel mapping only when at least one keypair option is missing.
-        const channelMapping = (keypairInput === null || receiverInput === null)
-            ? await channelmappingService.getChannelMapping(userId, interaction.channelId)
-            : null;
+        const channelMapping = await resolveChannelMapping(interaction, userId, channelmappingInput, keypairInput, receiverInput);
+        if (channelMapping === false) return;
 
         const senderKp = await resolveSenderKp(interaction, userId, keypairInput, channelMapping);
         if (!senderKp) return;
@@ -68,6 +72,27 @@ module.exports = {
         return interaction.followUp({ embeds: [buildReplyEmbed(user, mentionUser, payload, isSelfEncrypt)] });
     },
 };
+
+/**
+ * Resolve the channel mapping to use. If a channelmapping name is given, fetch
+ * it by name. Otherwise fall back to the default mapping for the current channel
+ * only when neither keypair option is provided (message-only invocation). Returns
+ * null when no mapping is needed, or false after sending an error reply.
+ */
+async function resolveChannelMapping(interaction, userId, channelmappingInput, keypairInput, receiverInput) {
+    if (channelmappingInput !== null) {
+        const mapping = await channelmappingService.getChannelMappingByName(userId, channelmappingInput);
+        if (!mapping) {
+            await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(`No channel mapping named \`${channelmappingInput}\` found.`)] });
+            return false;
+        }
+        return mapping;
+    }
+    if (keypairInput === null && receiverInput === null) {
+        return channelmappingService.getChannelMapping(userId, interaction.channelId);
+    }
+    return null;
+}
 
 /**
  * Resolve the sender's keypair: use the provided name, fall back to the channel

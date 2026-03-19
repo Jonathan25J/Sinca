@@ -10,6 +10,13 @@ module.exports = {
         .setName('create')
         .setDescription('Set default keypairs for a channel')
         .addStringOption(opt => opt
+            .setName('name')
+            .setDescription('A name for this channel mapping')
+            .setRequired(true)
+            .setMinLength(1)
+            .setMaxLength(100),
+        )
+        .addStringOption(opt => opt
             .setName('sender')
             .setDescription('Your keypair name or ID to use as the sender')
             .setRequired(true),
@@ -35,6 +42,7 @@ module.exports = {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
         const userId        = interaction.user.id;
+        const name          = interaction.options.getString('name', true).trim();
         const channelId     = interaction.options.getString('channel_id')?.trim() ?? interaction.channelId;
         const senderInput   = interaction.options.getString('sender', true).trim();
         const receiverInput = interaction.options.getString('receiver')?.trim() ?? null;
@@ -50,7 +58,7 @@ module.exports = {
             ({ keypairId: receiverKpId, keymappingId: receiverKmId } = resolved);
         }
 
-        const result = await channelmappingService.createChannelMapping(userId, channelId, senderKp.id, receiverKpId, receiverKmId);
+        const result = await channelmappingService.createChannelMapping(userId, name, channelId, senderKp.id, receiverKpId, receiverKmId);
         if (!result.success) {
             return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(result.reason)] });
         }
@@ -59,9 +67,11 @@ module.exports = {
             embeds: [embedBuilderFactory.create()
                 .setTitle('Channel Mapping Created')
                 .addFields(
+                    { name: 'Name', value: name, inline: true },
                     { name: 'Channel', value: `<#${channelId}>`, inline: true },
                     { name: 'Sender keypair', value: senderKp.name, inline: true },
                     ...(receiverKpId ? [{ name: 'Receiver keypair', value: receiverKpId, inline: true }] : []),
+                    { name: 'Default', value: result.isDefault ? 'Yes' : 'No', inline: true },
                 )],
         });
     },

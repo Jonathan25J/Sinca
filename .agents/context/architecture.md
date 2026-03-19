@@ -88,11 +88,15 @@ database/
       005_keypair_composite_pk.sql         # share_id column on keypair (NULL for originals; set to original UUID on imported copies)
       006_add_user_auto_decrypt.sql        # auto_decrypt BOOLEAN column on discord_user (default FALSE)
       007_create_channelmapping.sql        # channelmapping table (per-user, per-channel default keypairs)
+      008_add_signing_keypair.sql         # signing_public_key + signing_private_key_enc columns on keypair
+      009_channelmapping_multiple_per_channel.sql # name column, is_default column, drop unique constraint, name unique constraint, partial unique index
     down:
       004_add_keypair_sharing.down.sql     # rollback: drop sharing columns
       005_keypair_composite_pk.down.sql    # rollback: drop share_id column
       006_add_user_auto_decrypt.down.sql   # rollback: drop auto_decrypt column
       007_create_channelmapping.down.sql   # rollback: drop channelmapping table
+      008_add_signing_keypair.down.sql    # rollback: drop signing columns
+      009_channelmapping_multiple_per_channel.down.sql # rollback: drop name + is_default, remove non-default rows, restore unique constraint
 ```
 
 ---
@@ -115,8 +119,8 @@ database/
 | `userService.js` | Singleton service wrapping CRUD operations on the `discord_user` table. Each method acquires its own client via `withClient`. |
 | `keypairService.js` | Manages EC keypairs. `provisionUserKeypairs(userId)` idempotently upserts the user row, provisions a permanent default keypair, and rotates the daily keypair — all in a single transaction. Provides create/list/remove/rename/lookup/share/import operations via `withClient`. Internally uses `_findUserKeypair(client, userId, selector)` and `_guardMutableKeypair(client, userId, selector, action)` helpers to centralise lookup and default/daily guard logic. Keypairs have a single UUID primary key; imported keypairs get a fresh UUID but carry the original keypair's UUID in `share_id`, allowing decryption of messages encrypted to the original ID. `getKeypairById(id)` looks up any keypair row by UUID; callers enforce ownership constraints via the returned `user_id` field. |
 | `keymappingService.js` | Manages user-defined keymappings (name → recipient keypair UUID). Provides create/list/remove/rename/lookup operations via `withClient`. `removeKeymapping` checks for channelmapping references before deleting. |
-| `channelmappingService.js` | Manages per-channel default keypair configs (one per user+channel pair). Stores sender keypair (required), optional receiver keypair, and optional receiver keymapping reference (for protection). Provides create/get/list/remove/edit operations. |
-| `encrypt.js` | `/message encrypt` now accepts `keypair` as optional. If omitted, falls back to the channel mapping for the current channel. If neither is available, an error is returned. Receiver falls back to channel mapping receiver if not provided; defaults to self-encrypt if no receiver anywhere. |
+| `channelmappingService.js` | Manages per-channel keypair configs. Each mapping has a user-unique name for easy reference. Multiple mappings are allowed per (user, channel) pair; exactly one is marked `is_default` and used by `/message encrypt` when no explicit mapping is specified. The first mapping created for a channel is automatically set as default. Stores sender keypair (required), optional receiver keypair, and optional receiver keymapping reference. Provides create/getDefault/getByName/list/remove/edit operations (identified by name). Removing the default mapping auto-promotes the oldest remaining one. |
+| `encrypt.js` | `/message encrypt` accepts `keypair`, `receiver_keypair`, and `channelmapping` as optional. If `channelmapping` name is given, that specific mapping is used. Otherwise, if `keypair` or `receiver_keypair` is omitted, falls back to the default channel mapping for the current channel. If neither is available, an error is returned. Receiver falls back to channel mapping receiver if not provided; defaults to self-encrypt if no receiver anywhere. |
 | `settingsCommand` (`commands/settings/`) | `/settings auto-decrypt` persists the `auto_decrypt` boolean on the `discord_user` row. When enabled, the "Decrypt Message" context menu command automatically resolves the correct keypair and decrypts without showing a modal. |
 | `passwordService.js` | Singleton scrypt helper. `hashPassword(password)` generates a salted hash; `verifyPassword(password, stored)` does a timing-safe comparison. Used by `keypairService` for keypair sharing. |
 | `crypto.js` | Pure utility module: ECDH P-256 keypair generation, ECIES hybrid message encryption (ephemeral keypair + dual wrapped session key for sender and recipient, providing forward secrecy), AES-256-GCM with AAD (ephemeral public key bound to all GCM operations), ECDSA-P256 sender authentication, sensitive buffer zeroing, private-key at-rest encryption via `KEY_ENCRYPTION_KEY`, and payload serialization (v4).

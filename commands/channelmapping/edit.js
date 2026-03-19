@@ -10,9 +10,18 @@ module.exports = {
         .setName('edit')
         .setDescription('Edit the keypairs of an existing channel mapping')
         .addStringOption(opt => opt
-            .setName('channel_id')
-            .setDescription('Channel ID (defaults to the current channel)')
-            .setRequired(false),
+            .setName('name')
+            .setDescription('Name of the channel mapping to edit')
+            .setRequired(true)
+            .setMinLength(1)
+            .setMaxLength(100),
+        )
+        .addStringOption(opt => opt
+            .setName('new_name')
+            .setDescription('New name for this channel mapping')
+            .setRequired(false)
+            .setMinLength(1)
+            .setMaxLength(100),
         )
         .addStringOption(opt => opt
             .setName('sender')
@@ -28,11 +37,16 @@ module.exports = {
             .setName('clear_receiver')
             .setDescription('Remove the receiver keypair from this channel mapping')
             .setRequired(false),
+        )
+        .addBooleanOption(opt => opt
+            .setName('is_default')
+            .setDescription('Set this channel mapping as the default for its channel')
+            .setRequired(false),
         ),
 
     /**
-     * Edits an existing channel mapping. At least one of sender, receiver, or
-     * clear_receiver must be provided.
+     * Edits an existing channel mapping. At least one of new_name, sender,
+     * receiver, clear_receiver, or is_default must be provided.
      *
      * @param {import('discord.js').ChatInputCommandInteraction} interaction
      */
@@ -40,14 +54,22 @@ module.exports = {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
         const userId        = interaction.user.id;
-        const channelId     = interaction.options.getString('channel_id')?.trim() ?? interaction.channelId;
+        const name          = interaction.options.getString('name', true).trim();
+        const newName       = interaction.options.getString('new_name')?.trim() ?? null;
         const senderInput   = interaction.options.getString('sender')?.trim()  ?? null;
         const receiverInput = interaction.options.getString('receiver')?.trim() ?? null;
         const clearReceiver = interaction.options.getBoolean('clear_receiver') ?? false;
+        const isDefault     = interaction.options.getBoolean('is_default') ?? undefined;
 
-        if (senderInput === null && receiverInput === null && !clearReceiver) {
+        if (isDefault === false) {
             return interaction.editReply({
-                embeds: [embedBuilderFactory.create().setDescription('Provide at least one field to update: `sender`, `receiver`, or `clear_receiver`.')],
+                embeds: [embedBuilderFactory.create().setDescription('You cannot unset the default. Set another channel mapping as default instead.')],
+            });
+        }
+
+        if (newName === null && senderInput === null && receiverInput === null && !clearReceiver && isDefault === undefined) {
+            return interaction.editReply({
+                embeds: [embedBuilderFactory.create().setDescription('Provide at least one field to update: `new_name`, `sender`, `receiver`, `clear_receiver`, or `is_default`.')],
             });
         }
 
@@ -65,7 +87,7 @@ module.exports = {
             if (!receiverData) return;
         }
 
-        const result = await channelmappingService.editChannelMapping(userId, channelId, newSenderKpId, receiverData);
+        const result = await channelmappingService.editChannelMapping(userId, name, newName, newSenderKpId, receiverData, isDefault);
         return interaction.editReply({
             embeds: [embedBuilderFactory.create().setDescription(result.success ? 'Channel mapping updated.' : result.reason)],
         });
