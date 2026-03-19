@@ -1,5 +1,9 @@
 const crypto = require('node:crypto');
 const logger = require('../../logger.js');
+const constantProvisioning = require('../provisioning/ConstantProvisioning.js');
+
+/** Maximum allowed length of a base64-encoded payload string passed to `deserializePayload`. */
+const MAX_PAYLOAD_B64_LEN = 8192;
 
 /**
  * CryptoService — hybrid encryption for Sinca.
@@ -63,6 +67,12 @@ const logger = require('../../logger.js');
  *   allows decryption of past messages — this is a deliberate trade-off that
  *   enables stateless decryption by both parties. Double Ratchet or similar
  *   ratcheting schemes are not used;
+ * - **Known memory limitation**: Sensitive key material is zeroed from Buffer
+ *   objects in `finally` blocks after use. However, `CryptoKey` objects created
+ *   via `crypto.createPrivateKey()` / `crypto.createPublicKey()` may retain key
+ *   material internally in V8 heap memory beyond the lifetime of those Buffers.
+ *   This is an inherent limitation of the Node.js crypto API and cannot be
+ *   worked around from user-land JavaScript.
  *
  * ## Self-encryption
  * When sender and recipient are the same keypair, both ECDH handshakes produce
@@ -71,29 +81,38 @@ const logger = require('../../logger.js');
  *
  * ## At-rest private key storage
  * Private keys are **never** stored in plaintext. The encrypted blob layout is:
- * `[12-byte IV | 16-byte GCM tag | ciphertext]`, base64-encoded. The
- * `KEY_ENCRYPTION_KEY` env var (64 hex chars = 32 bytes) is the wrapping key.
+ * `[1-byte version (0x01) | 12-byte IV | 16-byte GCM tag | ciphertext]`, base64-encoded. The
+ * `KEY_ENCRYPTION_KEY` env var (64 hex chars = 32 bytes) is the wrapping key. The version byte
+ * enables future key rewrapping without breaking the stored format.
  *
  * ## Making changes
  * - `_getEncKey()`          — loads KEY_ENCRYPTION_KEY (cached after first call).
- * - `_buildEnvelopeAAD()`   — builds the canonical AAD buffer for GCM operations.
- * - `generateKeypair()`     — creates X25519 + Ed25519 keypair pair; returns publicKey, privateKeyEnc, signingPublicKey, signingPrivateKeyEnc.
- * - `encryptMessage()`      — ECIES hybrid encrypt; returns `{ ephemeralPubKey, wrappedKeySender, wrappedKeyRecipient, messageEnc, sig }`.
+ * - `_buildEnvelopeAAD()`      — builds the canonical AAD buffer for GCM operations.
+ * - `_buildSigningPayload()`   — assembles the canonical signing payload buffer; shared by `encryptMessage` and `decryptMessage` to eliminate key-order drift.
+ * - `generateKeypair()`        — creates X25519 + Ed25519 keypair pair; returns publicKey, privateKeyEnc, signingPublicKey, signingPrivateKeyEnc.
+ * - `encryptMessage()`         — ECIES hybrid encrypt; accepts an options object; returns `{ ephemeralPubKey, wrappedKeySender, wrappedKeyRecipient, messageEnc, sig }`.
  * - `decryptMessage()`      — hybrid decrypt; accepts the parsed payload, `ownPrivKeyEnc`, `isSender`, and `senderSigningPubKeyB64`.
  * - `serializePayload()`    — assembles v5 JSON object and base64-encodes it.
  * - `deserializePayload()`  — base64-decodes and parses; returns structured object.
  */
 
 /**
- * Decode a named field from base64, asserting it is non-empty.
+ * Decode a named field from base64, strictly validating the input.
+ * Uses canonical round-trip check to reject non-canonical padding or characters.
  * @param {string} name  — field name for error messages
  * @param {string} value — base64 string
  * @returns {Buffer}
  */
 function b64(name, value) {
     if (typeof value !== 'string') throw new TypeError(`${name} must be a base64 string`);
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(value) || value.length % 4 !== 0) {
+        throw new Error(`${name} is not valid base64`);
+    }
     const buf = Buffer.from(value, 'base64');
     if (buf.length === 0) throw new Error(`${name} is empty`);
+    if (buf.toString('base64') !== value) {
+        throw new Error(`${name} is not canonical base64`);
+    }
     return buf;
 }
 
@@ -124,6 +143,9 @@ class CryptoService {
         const key = Buffer.from(hex, 'hex');
         if (key.length !== 32) throw new Error('KEY_ENCRYPTION_KEY decoded length invalid');
         this._encKey = key;
+        // Remove the raw secret from the process environment so it is not accessible
+        // to child processes, serialized env dumps, or accidental logging.
+        delete process.env.KEY_ENCRYPTION_KEY;
         return this._encKey;
     }
 
@@ -174,8 +196,9 @@ class CryptoService {
     /**
      * Encrypt a DER private key buffer at rest using AES-256-GCM.
      *
-     * Blob layout: `[IV (12 bytes) | GCM auth tag (16 bytes) | ciphertext]`
-     * — all concatenated and base64-encoded as a single string.
+     * Blob layout: `[version (1 byte, 0x01) | IV (12 bytes) | GCM auth tag (16 bytes) | ciphertext]`
+     * — all concatenated and base64-encoded as a single string. The version byte enables
+     * future key rewrapping without breaking the stored format.
      *
      * @param {Buffer} privKeyDer — raw PKCS8 DER bytes
      * @returns {string} base64-encoded encrypted blob
@@ -196,21 +219,34 @@ class CryptoService {
         // the decryptor verify the ciphertext was not tampered with.
         const tag = cipher.getAuthTag();
 
-        return Buffer.concat([iv, tag, ct]).toString('base64');
+        // Prepend version byte (0x01) to enable future key rewrapping.
+        return Buffer.concat([Buffer.from([0x01]), iv, tag, ct]).toString('base64');
     }
 
     /**
      * Decrypt an at-rest encrypted private key blob back to raw DER bytes.
+     *
+     * Expects the versioned blob layout from `_encryptPrivateKey`:
+     * `[version (1 byte, 0x01) | IV (12 bytes) | GCM auth tag (16 bytes) | ciphertext]`
+     *
      * @param {string} enc — base64-encoded blob from `_encryptPrivateKey`
      * @returns {Buffer} PKCS8 DER bytes
      */
     _decryptPrivateKey(enc) {
-        const buf = Buffer.from(enc, 'base64');
+        const buf = b64('enc', enc);
 
-        // Slice the concatenated blob back into its three parts.
-        const iv  = buf.subarray(0, 12);   // first 12 bytes: the IV
-        const tag = buf.subarray(12, 28);  // next 16 bytes: GCM auth tag
-        const ct  = buf.subarray(28);      // remaining bytes: ciphertext
+        // Minimum: version(1) + IV(12) + tag(16) + at least 1 ciphertext byte = 30.
+        if (buf.length < 30) {
+            throw new Error('Encrypted private key blob malformed');
+        }
+
+        const version = buf[0];
+        if (version !== 0x01) throw new Error(`Unsupported encrypted key version: ${version}`);
+
+        // Slice the blob back into its parts (all offsets shifted by 1 for version byte).
+        const iv  = buf.subarray(1, 13);   // 12 bytes: the IV
+        const tag = buf.subarray(13, 29);  // 16 bytes: GCM auth tag
+        const ct  = buf.subarray(29);      // remaining bytes: ciphertext
 
         const decipher = crypto.createDecipheriv('aes-256-gcm', this._getEncKey(), iv);
         // setAuthTag tells the decipher what tag to verify; it will throw if
@@ -227,11 +263,14 @@ class CryptoService {
      * @returns {{ iv: string, tag: string, ct: string }} base64-encoded fields
      */
     _aesGcmEncrypt(key, plaintext, aad) {
+        requireLen('key', key, 32);
+
         const iv = crypto.randomBytes(12);
         const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
         cipher.setAAD(aad);
         const ct  = Buffer.concat([cipher.update(plaintext), cipher.final()]);
         const tag = cipher.getAuthTag();
+
         return { iv: iv.toString('base64'), tag: tag.toString('base64'), ct: ct.toString('base64') };
     }
 
@@ -245,10 +284,37 @@ class CryptoService {
      * @returns {Buffer} plaintext bytes
      */
     _aesGcmDecrypt(key, iv, tag, ct, aad) {
+        requireLen('key', key, 32);
+
         const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
         decipher.setAAD(aad);
         decipher.setAuthTag(tag);
+
         return Buffer.concat([decipher.update(ct), decipher.final()]);
+    }
+
+    /**
+     * Assemble the canonical signing payload buffer for Ed25519 sign and verify.
+     * Using a single method for both operations makes key-order drift between
+     * `encryptMessage` and `decryptMessage` impossible.
+     *
+     * @param {string} s  — sender UUID without hyphens
+     * @param {string} r  — recipient UUID without hyphens
+     * @param {string} e  — ephemeral public key, base64
+     * @param {{ i: string, t: string, c: string }} ks — sender wrapped key components
+     * @param {{ i: string, t: string, c: string }} kr — recipient wrapped key components
+     * @param {{ i: string, t: string, c: string }} m  — message ciphertext components
+     * @returns {Buffer}
+     */
+    _buildSigningPayload(s, r, e, ks, kr, m) {
+        // Key order is fixed explicitly to guarantee canonical JSON regardless of
+        // how ks, kr, and m were constructed by the caller.
+        return Buffer.from(JSON.stringify({
+            v: 5, s, r, e,
+            ks: { i: ks.i, t: ks.t, c: ks.c },
+            kr: { i: kr.i, t: kr.t, c: kr.c },
+            m:  { i: m.i,  t: m.t,  c: m.c  },
+        }));
     }
 
     /**
@@ -259,12 +325,13 @@ class CryptoService {
      * decrypt. The ephemeral private key is discarded after encryption; only
      * its public key is stored in the payload.
      *
-     * @param {string} message            — plaintext UTF-8 string
-     * @param {string} senderKpId         — UUID of the sender's keypair
-     * @param {string} recipientKpId      — UUID of the recipient's keypair
-     * @param {string} senderPubKeyB64       — base64 DER SPKI X25519 public key of the sender (for ECDH)
-     * @param {string} recipientPubKeyB64    — base64 DER SPKI X25519 public key of the recipient (for ECDH)
-     * @param {string} senderSigningPrivKeyEnc — at-rest encrypted Ed25519 signing private key of the sender
+     * @param {object} opts
+     * @param {string} opts.message                 — plaintext UTF-8 string (max MAX_PLAINTEXT_LEN chars)
+     * @param {string} opts.senderKpId              — UUID of the sender's keypair
+     * @param {string} opts.recipientKpId           — UUID of the recipient's keypair
+     * @param {string} opts.senderPubKeyB64         — base64 DER SPKI X25519 public key of the sender (for ECDH)
+     * @param {string} opts.recipientPubKeyB64      — base64 DER SPKI X25519 public key of the recipient (for ECDH)
+     * @param {string} opts.senderSigningPrivKeyEnc — at-rest encrypted Ed25519 signing private key of the sender
      * @returns {{
      *   ephemeralPubKey: string,
      *   wrappedKeySender:    { iv: string, tag: string, ct: string },
@@ -272,14 +339,36 @@ class CryptoService {
      *   messageEnc:          { iv: string, tag: string, ct: string },
      *   sig: string
      * }} all values are base64-encoded
+     * @throws {TypeError} if message is not a non-empty string
+     * @throws {Error}     if message exceeds MAX_PLAINTEXT_LEN characters
      */
-    encryptMessage(message, senderKpId, recipientKpId, senderPubKeyB64, recipientPubKeyB64, senderSigningPrivKeyEnc) {
+    encryptMessage({ message, senderKpId, recipientKpId, senderPubKeyB64, recipientPubKeyB64, senderSigningPrivKeyEnc }) {
+        if (typeof message !== 'string' || message.length === 0) {
+            throw new TypeError('message must be a non-empty string');
+        }
+        if (message.length > constantProvisioning.MAX_PLAINTEXT_LEN) {
+            throw new Error(`message exceeds the maximum length of ${constantProvisioning.MAX_PLAINTEXT_LEN} characters`);
+        }
+        if (!constantProvisioning.UUID_RE.test(senderKpId)) {
+            throw new TypeError('senderKpId must be a valid UUID');
+        }
+        if (!constantProvisioning.UUID_RE.test(recipientKpId)) {
+            throw new TypeError('recipientKpId must be a valid UUID');
+        }
+
         const senderPubDer    = Buffer.from(senderPubKeyB64, 'base64');
         const recipientPubDer = Buffer.from(recipientPubKeyB64, 'base64');
 
         // Parse public keys early to fail fast on malformed input.
         const senderPubKey    = crypto.createPublicKey({ key: senderPubDer,    format: 'der', type: 'spki' });
         const recipientPubKey = crypto.createPublicKey({ key: recipientPubDer, format: 'der', type: 'spki' });
+
+        if (senderPubKey.asymmetricKeyType !== 'x25519') {
+            throw new Error('sender public key must be x25519');
+        }
+        if (recipientPubKey.asymmetricKeyType !== 'x25519') {
+            throw new Error('recipient public key must be x25519');
+        }
 
         // Generate a fresh ephemeral keypair. The private key is used only
         // within this function and is never stored or returned.
@@ -316,8 +405,10 @@ class CryptoService {
         try {
             // --- Step 1: wrap the session key for the sender ---
             const wrappedKeySender    = this._aesGcmEncrypt(wrapKeySender,    sessionKey,                    aad);
+
             // --- Step 2: wrap the session key for the recipient ---
             const wrappedKeyRecipient = this._aesGcmEncrypt(wrapKeyRecipient, sessionKey,                    aad);
+
             // --- Step 3: encrypt the message with the session key ---
             const messageEnc          = this._aesGcmEncrypt(sessionKey,       Buffer.from(message, 'utf8'), aad);
 
@@ -333,7 +424,10 @@ class CryptoService {
             // so the signature covers the ciphertext integrity.
             senderSigningPrivDer = this._decryptPrivateKey(senderSigningPrivKeyEnc);
             const senderSigningPrivKey = crypto.createPrivateKey({ key: senderSigningPrivDer, format: 'der', type: 'pkcs8' });
-            const payloadForSig = Buffer.from(JSON.stringify({ v: 5, s, r, e, ks, kr, m }));
+            if (senderSigningPrivKey.asymmetricKeyType !== 'ed25519') {
+                throw new Error('sender signing private key must be ed25519');
+            }
+            const payloadForSig = this._buildSigningPayload(s, r, e, ks, kr, m);
             const sig = crypto.sign(null, payloadForSig, senderSigningPrivKey);
 
             return {
@@ -376,21 +470,30 @@ class CryptoService {
 
             // Parse keys early to fail fast on malformed input.
             const ownPrivKey = crypto.createPrivateKey({ key: privDer, format: 'der', type: 'pkcs8' });
+            if (ownPrivKey.asymmetricKeyType !== 'x25519') {
+                throw new Error('own private key must be x25519');
+            }
+
             const ephPubDer  = b64('parsed.eph', parsed.eph);
             const ephPubKey  = crypto.createPublicKey({ key: ephPubDer, format: 'der', type: 'spki' });
+            if (ephPubKey.asymmetricKeyType !== 'x25519') {
+                throw new Error('ephemeral public key must be x25519');
+            }
 
             // Verify the sender's Ed25519 signature over the full payload before proceeding.
             const senderSigningPubDer = b64('senderSigningPubKeyB64', senderSigningPubKeyB64);
             const senderSigningPubKey = crypto.createPublicKey({ key: senderSigningPubDer, format: 'der', type: 'spki' });
-            const payloadForSig = Buffer.from(JSON.stringify({
-                v: 5,
-                s: parsed.s.replace(/-/g, ''),
-                r: parsed.r.replace(/-/g, ''),
-                e: parsed.eph,
-                ks: { i: parsed.keySender.iv,    t: parsed.keySender.tag,    c: parsed.keySender.ct },
-                kr: { i: parsed.keyRecipient.iv, t: parsed.keyRecipient.tag, c: parsed.keyRecipient.ct },
-                m:  { i: parsed.msg.iv,          t: parsed.msg.tag,          c: parsed.msg.ct },
-            }));
+            if (senderSigningPubKey.asymmetricKeyType !== 'ed25519') {
+                throw new Error('sender signing public key must be ed25519');
+            }
+            const payloadForSig = this._buildSigningPayload(
+                parsed.s.replace(/-/g, ''),
+                parsed.r.replace(/-/g, ''),
+                parsed.eph,
+                { i: parsed.keySender.iv,    t: parsed.keySender.tag,    c: parsed.keySender.ct },
+                { i: parsed.keyRecipient.iv, t: parsed.keyRecipient.tag, c: parsed.keyRecipient.ct },
+                { i: parsed.msg.iv,          t: parsed.msg.tag,          c: parsed.msg.ct },
+            );
             const sigBuf   = b64('sig', parsed.sig);
             const sigValid = crypto.verify(null, payloadForSig, senderSigningPubKey, sigBuf);
             if (!sigValid) throw new Error('Sender signature verification failed');
@@ -412,14 +515,15 @@ class CryptoService {
             // Select the appropriate wrapped key based on the decryptor's role.
             const wrappedKey = isSender ? parsed.keySender : parsed.keyRecipient;
 
-            // Validate IV, tag, and ciphertext lengths before use.
-            const wrapIv  = requireLen('wrappedKey.iv',  b64('wrappedKey.iv',  wrappedKey.iv),  12);
-            const wrapTag = requireLen('wrappedKey.tag', b64('wrappedKey.tag', wrappedKey.tag), 16);
-            const wrapCt  = b64('wrappedKey.ct', wrappedKey.ct);
+            // Decode the wrapped key and message fields. Full validation (length, canonical
+            // base64) was already performed by deserializePayload; direct Buffer.from() suffices.
+            const wrapIv  = Buffer.from(wrappedKey.iv,  'base64');
+            const wrapTag = Buffer.from(wrappedKey.tag, 'base64');
+            const wrapCt  = Buffer.from(wrappedKey.ct,  'base64');
 
-            const msgIv  = requireLen('msg.iv',  b64('msg.iv',  parsed.msg.iv),  12);
-            const msgTag = requireLen('msg.tag', b64('msg.tag', parsed.msg.tag), 16);
-            const msgCt  = b64('msg.ct', parsed.msg.ct);
+            const msgIv  = Buffer.from(parsed.msg.iv,  'base64');
+            const msgTag = Buffer.from(parsed.msg.tag, 'base64');
+            const msgCt  = Buffer.from(parsed.msg.ct,  'base64');
 
             // --- Step 1: unwrap (decrypt) the session key ---
             // sessionKey — the recovered random symmetric key for this message
@@ -429,7 +533,7 @@ class CryptoService {
             // --- Step 2: decrypt the message with the recovered session key ---
             return this._aesGcmDecrypt(sessionKey, msgIv, msgTag, msgCt, aad).toString('utf8');
         } catch (err) {
-            logger.error('decryptMessage failed');
+            logger.warn({ err }, 'decryptMessage failed');
             throw new Error('Decrypt failed');
         } finally {
             if (privDer)    privDer.fill(0);
@@ -476,7 +580,11 @@ class CryptoService {
             // sig = Ed25519 sender signature over the full payload (v, s, r, e, ks, kr, m)
             sig: enc.sig,
         });
-        return Buffer.from(json).toString('base64');
+        const result = Buffer.from(json).toString('base64');
+        if (result.length > MAX_PAYLOAD_B64_LEN) {
+            throw new Error(`Serialized payload exceeds maximum size of ${MAX_PAYLOAD_B64_LEN} characters`);
+        }
+        return result;
     }
 
     /**
@@ -493,13 +601,28 @@ class CryptoService {
      * @throws {Error} on invalid base64, unsupported version, or missing fields
      */
     deserializePayload(str) {
+        // Guard against pathologically large inputs before decoding.
+        if (typeof str !== 'string' || str.length > MAX_PAYLOAD_B64_LEN) {
+            throw new Error('Payload too large or not a string');
+        }
         // base64-decode back to JSON, then parse.
-        const obj = JSON.parse(Buffer.from(str, 'base64').toString('utf8'));
+        // The strict b64() helper rejects non-canonical base64 (invalid chars, wrong padding).
+        // The reviver guards against prototype pollution via __proto__ or constructor keys.
+        let obj;
+        try {
+            const jsonBuf = b64('payload', str);
+            obj = JSON.parse(jsonBuf.toString('utf8'), (key, value) => {
+                if (key === '__proto__' || key === 'constructor') throw new Error('Malformed payload');
+                return value;
+            });
+        } catch {
+            throw new Error('Malformed payload');
+        }
         if (obj.v !== 5) throw new Error('Unsupported payload version');
         if (typeof obj.s !== 'string' || typeof obj.r !== 'string' || typeof obj.e !== 'string') {
             throw new TypeError('Malformed payload');
         }
-        if (obj.s.length !== 32 || obj.r.length !== 32) throw new Error('Malformed payload');
+        if (!/^[0-9a-f]{32}$/i.test(obj.s) || !/^[0-9a-f]{32}$/i.test(obj.r)) throw new Error('Malformed payload');
         if (typeof obj.ks !== 'object' || obj.ks === null ||
             typeof obj.kr !== 'object' || obj.kr === null ||
             typeof obj.m  !== 'object' || obj.m  === null) {
@@ -519,17 +642,22 @@ class CryptoService {
         requireLen('ks.iv',  b64('ks.iv',  obj.ks.i), 12);
         requireLen('ks.tag', b64('ks.tag', obj.ks.t), 16);
         b64('ks.ct', obj.ks.c);
+
         requireLen('kr.iv',  b64('kr.iv',  obj.kr.i), 12);
         requireLen('kr.tag', b64('kr.tag', obj.kr.t), 16);
         b64('kr.ct', obj.kr.c);
+
         requireLen('msg.iv',  b64('msg.iv',  obj.m.i), 12);
         requireLen('msg.tag', b64('msg.tag', obj.m.t), 16);
         b64('msg.ct', obj.m.c);
+
         if (typeof obj.sig !== 'string' || obj.sig.length === 0) throw new TypeError('Malformed signature');
         b64('sig', obj.sig);
-        // Validate that the ephemeral public key is parseable as SPKI.
+
+        // Validate that the ephemeral public key is parseable as SPKI and is x25519.
         try {
-            crypto.createPublicKey({ key: Buffer.from(obj.e, 'base64'), format: 'der', type: 'spki' });
+            const ephKey = crypto.createPublicKey({ key: Buffer.from(obj.e, 'base64'), format: 'der', type: 'spki' });
+            if (ephKey.asymmetricKeyType !== 'x25519') throw new Error('Wrong key type');
         } catch {
             throw new Error('Malformed ephemeral public key');
         }
