@@ -4,7 +4,7 @@ const embedBuilderFactory = require('../../utils/factory/EmbedBuilderFactory');
 
 module.exports = {
     data: new SlashCommandSubcommandBuilder()
-        .setName('rename')
+        .setName('edit')
         .setDescription('Rename one of your keymappings')
         .addStringOption(opt => opt
             .setName('name')

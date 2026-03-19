@@ -33,7 +33,7 @@ The Sinca app allows users to encrypt their messages on Discord. Users can creat
 	- `/keymapping create`: Create a keymapping: making an alias for the id of another users keypair.
 	- `/keymapping list`: List existing keymappings.
 	- `/keymapping remove`: Remove a keymapping (blocked if the keymapping is in use by a channel mapping).
-	- `/keymapping rename`: Rename an existing keymapping.
+	- `/keymapping edit`: Edit the name of a existing keymapping.
 
 - **Channel mapping commands (/channelmapping ...)**:
 	- `/channelmapping create`: Create a named channel mapping with sender (and optional receiver) keypairs for a channel. The first mapping per channel is automatically the default, used by `/message encrypt` when no keypair is specified.

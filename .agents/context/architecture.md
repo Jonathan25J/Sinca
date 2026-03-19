@@ -56,7 +56,7 @@ commands/
     create.js           # /keymapping create  — { data, execute }
     list.js             # /keymapping list    — { data, execute }
     remove.js           # /keymapping remove  — { data, execute }
-    rename.js           # /keymapping rename  — { data, execute } (rename a keymapping)
+    edit.js             # /keymapping edit    — { data, execute } (rename a keymapping)
   channelmapping/
     channelmapping.js   # /channelmapping parent — mounts subcommands, dispatches via switch
     create.js           # /channelmapping create  — { data, execute }
