@@ -10,7 +10,7 @@
 The Sinca app allows users to encrypt their messages on Discord. Users can create keypairs to encrypt and decrypt messages and also share them with others to create protected groupchats. The user will have by default two keypairs: default and daily. The default keypair is simply the default keypair and the daily keypair will change every day. It's not possible to remove these keypairs.
 
 > **Disclaimer:**
-> - The raw content of a message is still send to discord via a slash command, so if discord stores slash command data then it could retrieve the original message
+> - The raw content of a message is still send to Discord via a slash command, so if Discord stores slash command data then it could retrieve the original message
 > - The app is largely made with AI to experiment with it. All the code is personally reviewed but that doesn't change the fact that it is still generated with AI
 
 
@@ -57,33 +57,27 @@ It's not possible to invite this app.
 - [Node.js](https://nodejs.org/en) (v20 or later)
 - [Docker Engine](https://docs.docker.com/engine/) with Docker Compose
 
-### 1 — Create a Discord application and bot
-1. Go to the [Discord Developer Portal](https://discord.com/developers/applications) and create a new application.
-2. Open the **Bot** tab and click **Reset Token** to generate a bot token. Copy it — this is your `APP_TOKEN`.
-3. On the **OAuth2** tab, copy the **Client ID** — this is your `APP_CLIENT_ID`.
+### 1. Create a Discord application and bot
+1. Go to the [Discord Developer Portal](https://discord.com/developers/applications) and create a new application if don't have one.
+2. Open the **Bot** tab and click **Reset Token** to generate a bot token. Copy it because this the `APP_TOKEN` you are gonna need.
+3. On the **OAuth2** tab, copy the **Client ID**, this is in this application your `APP_CLIENT_ID`.
 4. Under **Bot**, enable the **Message Content Intent** if the bot should read message content.
 
-### 2 — Clone the repository
-```sh
-git clone https://github.com/Jonathan25J/Sinca.git
-cd Sinca
-```
+### 2. Clone the repository
+1. Go to the preferred storing location for this app on your computer.
+2. Open the terminal and execute: `git clone https://github.com/Jonathan25J/Sinca.git`.
+3. Then use `cd Sinca` to go to the new folder.
 
-### 3 — Install Node.js dependencies
-```sh
-npm install
-```
+### 3. Install Node.js dependencies
+1. Open the terminal again and run `npm install`.
 
-### 4 — Generate KEY_ENCRYPTION_KEY
-The `KEY_ENCRYPTION_KEY` is a 64-character hex string (32 bytes) used to encrypt private keys at rest. Generate one with:
-```sh
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-```
-Keep this value secret and back it up — losing it makes all stored private keys unrecoverable.
+### 4. Generate KEY_ENCRYPTION_KEY
+1. Every keypair is encrypted with a `KEY_ENCRYPTION_KEY`, you can create one with: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. It's important to keep this value a secret because losing it makes all stored private keys unrecoverable.
 
-### 5 — Create the secrets directory
-Sensitive values are read from individual files in a `secrets/` directory. Create the directory and write one value per file (no trailing newline needed, but one is fine):
+### 5. Create the secrets directory
+1. Sensitive values are read from individual files in a `secrets/` directory. Create the directory and write one value per file (no trailing newline needed). You can do this manually or use the following code:
 
+Linux:
 ```sh
 mkdir secrets
 echo -n "your-bot-token"          > secrets/app_token
@@ -92,7 +86,7 @@ echo -n "your-kek-hex-string"    > secrets/key_encryption_key
 echo -n "your-db-password"        > secrets/postgres_password
 ```
 
-On Windows (PowerShell):
+Windows (PowerShell):
 ```powershell
 New-Item -ItemType Directory secrets
 "your-bot-token"       | Set-Content secrets/app_token          -NoNewline
@@ -101,8 +95,8 @@ New-Item -ItemType Directory secrets
 "your-db-password"     | Set-Content secrets/postgres_password  -NoNewline
 ```
 
-### 6 — Create the .env file
-Non-sensitive configuration lives in `.env` at the project root. `SECRETS_DIR` tells the app where to find the secret files locally (Docker Compose mounts them at `/run/secrets` automatically):
+### 6. Create the .env file
+1. Non-sensitive configuration lives in `.env` at the project root. `SECRETS_DIR` tells the app where to find the secret files locally (Docker Compose mounts them at `/run/secrets` automatically). The `.env` file needs to look like this:
 
 ```env
 # Application
@@ -117,14 +111,9 @@ DB_HOST=postgres
 DB_PORT=5432
 ```
 
-### 7 — Start the services
-```sh
-docker compose up -d
-```
-This starts PostgreSQL and the bot container. Database migrations run automatically on startup.
+### 7. Start the services
+1. Start the services in the Docker compose in the terminal with: `docker compose up -d`. This starts the Discord app and the PostgreSQL database container. Database migrations run automatically here on startup.
 
-### 8 — Register slash commands
-Run this once (and again whenever commands are added or changed):
-```sh
-node deploy-commands.js
-```
+### 8. Register slash commands
+1. The app uses slash commands to function, these needs to be registered before hand. You can do this with: `node deploy-commands.js`. It's important to run this command again if you later add your own slash commands too.
+2. You can now use the app!
