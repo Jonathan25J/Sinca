@@ -50,7 +50,7 @@ module.exports = {
         const mentionUser         = interaction.options.getUser('user') ?? null;
 
         const channelMapping = await resolveChannelMapping(interaction, userId, channelmappingInput, keypairInput, receiverInput);
-        if (channelMapping === false) return;
+        if (channelMapping === false) return; // No mapping found for given name
 
         const senderKp = await resolveSenderKp(interaction, userId, keypairInput, channelMapping);
         if (!senderKp) return;
