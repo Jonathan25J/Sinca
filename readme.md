@@ -11,8 +11,9 @@ The Sinca app allows users to encrypt their messages on Discord. Users can creat
 
 > **Disclaimer:**
 > - Use this app at your own risk
+> - No tests are written yet to test the app's use cases
 > - The raw content of a message is still send to Discord via a slash command, so if Discord stores slash command data then it could retrieve the original message
-> - The app is largely made with AI to experiment with it. All the code is personally reviewed but that doesn't change the fact that it is still generated with AI
+> - **The app is largely made with AI to experiment with it. All the code is personally reviewed but that doesn't change the fact that it is still generated with AI**
 
 
 ## Commands Overview
