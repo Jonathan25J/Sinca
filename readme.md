@@ -11,7 +11,7 @@ The Sinca app allows users to encrypt their messages on Discord. Users can creat
 
 > **Disclaimer:**
 > - Use this app at your own risk
-> - No tests are written yet to test the app's use cases
+> - No tests are written to test the app's use cases yet
 > - The raw content of a message is still send to Discord via a slash command, so if Discord stores slash command data then it could retrieve the original message
 > - **The app is largely made with AI to experiment with it. All the code is personally reviewed but that doesn't change the fact that it is still generated with AI**
 
@@ -60,7 +60,7 @@ It's not possible to invite this app.
 - [Docker Engine](https://docs.docker.com/engine/) with Docker Compose
 
 ### 1. Create a Discord application and bot
-1. Go to the [Discord Developer Portal](https://discord.com/developers/applications) and create a new application if don't have one.
+1. Go to the [Discord Developer Portal](https://discord.com/developers/applications) and create a new application if you don't have one.
 2. Open the **Bot** tab and click **Reset Token** to generate a bot token. Copy it because this the `APP_TOKEN` you are gonna need.
 3. On the **OAuth2** tab, copy the **Client ID**, this is in this application your `APP_CLIENT_ID`.
 4. Under **Bot**, enable the **Message Content Intent** if the bot should read message content.
