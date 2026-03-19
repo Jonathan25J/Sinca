@@ -24,7 +24,7 @@ module.exports = {
         }
 
         const fields = mappings.map(m => ({
-            name: `<#${m.channel_id}>`,
+            name: `${m.name} — <#${m.channel_id}>${m.is_default ? ' (default)' : ''}`,
             value: [
                 `Sender: ${m.sender_keypair_name}`,
                 m.receiver_keypair_id

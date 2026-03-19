@@ -10,8 +10,10 @@
 The Sinca app allows users to encrypt their messages on Discord. Users can create keypairs to encrypt and decrypt messages and also share them with others to create protected groupchats. The user will have by default two keypairs: default and daily. The default keypair is simply the default keypair and the daily keypair will change every day. It's not possible to remove these keypairs.
 
 > **Disclaimer:**
+> - Use this app at your own risk
+> - No tests are written yet to test the app's use cases
 > - The raw content of a message is still send to Discord via a slash command, so if Discord stores slash command data then it could retrieve the original message
-> - The app is largely made with AI to experiment with it. All the code is personally reviewed but that doesn't change the fact that it is still generated with AI
+> - **The app is largely made with AI to experiment with it. All the code is personally reviewed but that doesn't change the fact that it is still generated with AI**
 
 
 ## Commands Overview
@@ -32,16 +34,16 @@ The Sinca app allows users to encrypt their messages on Discord. Users can creat
 	- `/keymapping create`: Create a keymapping: making an alias for the id of another users keypair.
 	- `/keymapping list`: List existing keymappings.
 	- `/keymapping remove`: Remove a keymapping (blocked if the keymapping is in use by a channel mapping).
-	- `/keymapping rename`: Rename an existing keymapping.
+	- `/keymapping edit`: Edit the name of a existing keymapping.
 
 - **Channel mapping commands (/channelmapping ...)**:
-	- `/channelmapping create`: Set default sender (and optional receiver) keypairs for a channel, so `/message encrypt` only requires the message content.
+	- `/channelmapping create`: Create a named channel mapping with sender (and optional receiver) keypairs for a channel. The first mapping per channel is automatically the default, used by `/message encrypt` when no keypair is specified.
 	- `/channelmapping list`: List existing channel mappings.
-	- `/channelmapping remove`: Remove the channel mapping for a channel.
-	- `/channelmapping edit`: Update the sender keypair, receiver keypair, or clear the receiver of an existing channel mapping.
+	- `/channelmapping remove`: Remove a channel mapping. If the removed mapping was the default, the oldest remaining channelmapping is promoted.
+	- `/channelmapping edit`: Update the sender keypair, receiver keypair, clear the receiver, or set a mapping as the new default.
 
 - **Message commands (/message ...)**:
-	- `/message encrypt`: Encrypt a message. Provide content only when a channel mapping is configured; otherwise also supply a sender keypair and optional receiver keypair.
+	- `/message encrypt`: Encrypt a message. Provide content only when a channel mapping is configured; otherwise also supply a sender keypair and optional receiver keypair. Optionally specify a `channelmapping` name to use a non-default channel mapping.
 	- `/message decrypt`: Decrypt a message using a selected keypair.
 	- `/message decrypt-context`: Decrypt message using the app menu.
 
