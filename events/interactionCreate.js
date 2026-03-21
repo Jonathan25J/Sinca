@@ -6,7 +6,7 @@ const i18n = require('../utils/services/I18nService');
 const decryptContext = require('../commands/message/decryptContext');
 
 /** Custom ID prefix used by the context menu decrypt modal. */
-const DECRYPT_MODAL_PREFIX = 'sinca-decrypt';
+const DECRYPT_MODAL_PREFIX = decryptContext.MODAL_PREFIX;
 
 module.exports = {
   name: Events.InteractionCreate,

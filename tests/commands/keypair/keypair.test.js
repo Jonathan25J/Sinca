@@ -25,23 +25,23 @@ beforeEach(() => jest.clearAllMocks());
 
 describe('keypair dispatcher', () => {
   const cases = [
-    ['create', () => createCommand.execute],
-    ['list', () => listCommand.execute],
-    ['remove', () => removeCommand.execute],
-    ['edit', () => editCommand.execute],
-    ['share', () => shareCommand.execute],
-    ['import', () => importCommand.execute],
-    ['stop-share', () => stopShareCommand.execute],
-    ['export', () => exportCommand.execute],
+    ['create', createCommand.execute],
+    ['list', listCommand.execute],
+    ['remove', removeCommand.execute],
+    ['edit', editCommand.execute],
+    ['share', shareCommand.execute],
+    ['import', importCommand.execute],
+    ['stop-share', stopShareCommand.execute],
+    ['export', exportCommand.execute],
   ];
 
-  test.each(cases)('dispatches %s subcommand', async (sub, getCmd) => {
+  test.each(cases)('dispatches %s subcommand', async (sub, executeMock) => {
     const interaction = makeInteraction();
     interaction.options.getSubcommand = jest.fn().mockReturnValue(sub);
 
     await command.execute(interaction);
 
-    expect(getCmd()).toHaveBeenCalledWith(interaction);
+    expect(executeMock).toHaveBeenCalledWith(interaction);
   });
 
   it('replies with unknown subcommand for unknown sub', async () => {

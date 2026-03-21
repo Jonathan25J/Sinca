@@ -20,6 +20,7 @@ const i18n = require('../../utils/services/I18nService');
 const MODAL_PREFIX = 'sinca-decrypt';
 
 module.exports = {
+  MODAL_PREFIX,
   /* Stryker disable all */
   data: new ContextMenuCommandBuilder()
     .setName('Decrypt Message')

@@ -183,6 +183,16 @@ async function resolveSenderKeypair(interaction, userId, keypairName) {
   return senderKp;
 }
 
+/**
+ * Resolve a keypair ID from a UUID or keymapping name. Returns the UUID
+ * directly if the input matches, otherwise looks up the keymapping.
+ * Returns null after sending an error reply if the keymapping is not found.
+ *
+ * @param {import('discord.js').ChatInputCommandInteraction} interaction
+ * @param {string} userId
+ * @param {string} targetValue - A UUID or keymapping name.
+ * @returns {Promise<string|null>}
+ */
 async function resolveTargetKeypairId(interaction, userId, targetValue) {
   if (constantProvisioning.UUID_RE.test(targetValue)) return targetValue;
 
@@ -226,6 +236,14 @@ async function resolveRecipientKeypair(interaction, userId, senderKp, targetValu
   return { kp: recipientKp, isSelfEncrypt: false };
 }
 
+/**
+ * Build the serialized encrypted payload from sender and recipient keypairs.
+ *
+ * @param {object} senderKp - The sender's keypair row.
+ * @param {object} recipientKp - The recipient's keypair row.
+ * @param {string} content - The plaintext message to encrypt.
+ * @returns {string} The base64-serialized encrypted payload.
+ */
 function buildEncryptedPayload(senderKp, recipientKp, content) {
   const enc = cryptoService.encryptMessage({
     message: content,
@@ -238,6 +256,15 @@ function buildEncryptedPayload(senderKp, recipientKp, content) {
   return cryptoService.serializePayload(senderKp.id, recipientKp.id, enc);
 }
 
+/**
+ * Build the reply embed containing the encrypted payload and optional mention.
+ *
+ * @param {import('discord.js').User} user - The sending user.
+ * @param {import('discord.js').User|null} mentionUser - Optional user to mention.
+ * @param {string} payload - The serialized encrypted payload.
+ * @param {boolean} isSelfEncrypt - Whether the sender encrypted for themselves.
+ * @returns {import('discord.js').EmbedBuilder}
+ */
 function buildReplyEmbed(user, mentionUser, payload, isSelfEncrypt) {
   const avatarURL = user.displayAvatarURL({ dynamic: true, size: 4096 });
   const description = mentionUser ? `${mentionUser}\n\n${payload}` : payload;

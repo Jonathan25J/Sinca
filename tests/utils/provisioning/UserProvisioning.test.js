@@ -3,9 +3,6 @@ jest.mock('../../../utils/provisioning/SecretsProvisioning', () => ({}));
 jest.mock('../../../database/management/services/keypairService', () => ({
   provisionUserKeypairs: jest.fn(),
 }));
-jest.mock('../../../database/management/services/keypairService', () => ({
-  provisionUserKeypairs: jest.fn(),
-}));
 
 const keypairService = require('../../../database/management/services/keypairService');
 const userProvisioning = require('../../../utils/provisioning/UserProvisioning');

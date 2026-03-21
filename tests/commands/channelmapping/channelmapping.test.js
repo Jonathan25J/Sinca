@@ -29,19 +29,19 @@ beforeEach(() => jest.clearAllMocks());
 
 describe('channelmapping dispatcher', () => {
   const cases = [
-    ['create', () => createCommand.execute],
-    ['remove', () => removeCommand.execute],
-    ['list', () => listCommand.execute],
-    ['edit', () => editCommand.execute],
+    ['create', createCommand.execute],
+    ['remove', removeCommand.execute],
+    ['list', listCommand.execute],
+    ['edit', editCommand.execute],
   ];
 
-  test.each(cases)('dispatches %s subcommand', async (sub, getCmd) => {
+  test.each(cases)('dispatches %s subcommand', async (sub, executeMock) => {
     const interaction = makeInteraction();
     interaction.options.getSubcommand = jest.fn().mockReturnValue(sub);
 
     await command.execute(interaction);
 
-    expect(getCmd()).toHaveBeenCalledWith(interaction);
+    expect(executeMock).toHaveBeenCalledWith(interaction);
   });
 
   it('replies with unknown subcommand for unknown sub', async () => {
