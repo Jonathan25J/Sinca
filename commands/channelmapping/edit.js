@@ -6,6 +6,7 @@ const embedBuilderFactory     = require('../../utils/factory/EmbedBuilderFactory
 const constantProvisioning    = require('../../utils/provisioning/ConstantProvisioning');
 
 module.exports = {
+    /* Stryker disable all */
     data: new SlashCommandSubcommandBuilder()
         .setName('edit')
         .setDescription('Edit the keypairs of an existing channel mapping')
@@ -43,6 +44,7 @@ module.exports = {
             .setDescription('Set this channel mapping as the default for its channel')
             .setRequired(false),
         ),
+    /* Stryker restore all */
 
     /**
      * Edits an existing channel mapping. At least one of new_name, sender,

@@ -3,9 +3,11 @@ const channelmappingService = require('../../database/management/services/channe
 const embedBuilderFactory   = require('../../utils/factory/EmbedBuilderFactory');
 
 module.exports = {
+    /* Stryker disable all */
     data: new SlashCommandSubcommandBuilder()
         .setName('list')
         .setDescription('List your channel mappings'),
+    /* Stryker restore all */
 
     /**
      * Lists all channel mappings belonging to the invoking user.

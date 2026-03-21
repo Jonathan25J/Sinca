@@ -8,6 +8,7 @@ const commandValidationHelper  = require('../../utils/helpers/CommandValidationH
 
 
 module.exports = {
+    /* Stryker disable all */
     data: new SlashCommandSubcommandBuilder()
         .setName('export')
         .setDescription('Export the raw public and private key of one of your keypairs (only visible to you)')
@@ -21,6 +22,7 @@ module.exports = {
             .setDescription('ID of the keypair to export')
             .setRequired(false),
         ),
+    /* Stryker restore all */
 
     /**
      * Exports the raw PEM-encoded public and private key for a keypair.

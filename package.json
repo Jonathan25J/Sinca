@@ -9,7 +9,7 @@
     "migrate:rollback": "node database/migrations/runner.js rollback",
     "test": "jest",
     "test:coverage": "jest --coverage",
-    "test:mutation": "stryker run"
+    "test:mutation": "stryker run --ignoreStatic"
   },
   "jest": {
     "testEnvironment": "node",

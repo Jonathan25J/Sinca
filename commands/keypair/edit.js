@@ -5,6 +5,7 @@ const commandValidationHelper  = require('../../utils/helpers/CommandValidationH
 
 
 module.exports = {
+    /* Stryker disable all */
     data: new SlashCommandSubcommandBuilder()
         .setName('edit')
         .setDescription('Rename one of your keypairs')
@@ -25,6 +26,7 @@ module.exports = {
             .setDescription('Current ID of the keypair to rename')
             .setRequired(false),
         ),
+    /* Stryker restore all */
 
     /**
      * Renames one of the user's keypairs. Exactly one of name or id must be

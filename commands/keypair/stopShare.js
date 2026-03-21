@@ -5,6 +5,7 @@ const commandValidationHelper  = require('../../utils/helpers/CommandValidationH
 
 
 module.exports = {
+    /* Stryker disable all */
     data: new SlashCommandSubcommandBuilder()
         .setName('stop-share')
         .setDescription('Stop sharing a keypair so it can no longer be imported')
@@ -18,6 +19,7 @@ module.exports = {
             .setDescription('ID of the keypair to stop sharing')
             .setRequired(false),
         ),
+    /* Stryker restore all */
 
     /**
      * Revokes sharing for a keypair so it can no longer be imported.

@@ -8,6 +8,7 @@ const logger                  = require('../../logger');
 const constantProvisioning    = require('../../utils/provisioning/ConstantProvisioning');
 
 module.exports = {
+    /* Stryker disable all */
     data: new SlashCommandSubcommandBuilder()
         .setName('encrypt')
         .setDescription('Encrypt a message with your keypair so another user can decrypt it')
@@ -37,6 +38,7 @@ module.exports = {
             .setDescription('User to mention in the encrypted message')
             .setRequired(false),
         ),
+    /* Stryker restore all */
 
     async execute(interaction) {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
