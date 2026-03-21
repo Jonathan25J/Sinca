@@ -89,6 +89,10 @@ async function resolveChannelMapping(interaction, userId, channelmappingInput, k
             await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('common.errors.channelmappingNotFoundByName', { name: channelmappingInput }))] });
             return false;
         }
+        if (mapping.channel_id !== interaction.channelId) {
+            await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('message.encrypt.channelmappingWrongChannel'))] });
+            return false;
+        }
         return mapping;
     }
     if (keypairInput === null && receiverInput === null) {

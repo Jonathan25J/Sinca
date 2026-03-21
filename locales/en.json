@@ -133,6 +133,7 @@
     "message": {
         "encrypt": {
             "noKeypairOrMapping": "No keypair provided and no channel mapping found for this channel. Use `/channelmapping create` to set one, or provide a `keypair` option.",
+            "channelmappingWrongChannel": "This channel mapping is not configured for this channel.",
             "senderKeypairMissing": "The channel mapping sender keypair no longer exists. Please update your channel mapping.",
             "receiverKeypairMissing": "The channel mapping receiver keypair no longer exists. Please update your channel mapping.",
             "noKeypairOrKeymapping": "No keypair ID or keymapping named `{{name}}` found.",

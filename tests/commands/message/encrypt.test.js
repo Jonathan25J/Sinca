@@ -101,6 +101,24 @@ describe('message encrypt', () => {
 
             expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('common.errors.channelmappingNotFoundByName', { name: 'mymap' }));
         });
+
+        it('shows error when channel mapping is not for the current channel', async () => {
+            const interaction = makeInteraction();
+            interaction.options.getString.mockImplementation((key) => {
+                if (key === 'content')        return 'Hello!';
+                if (key === 'channelmapping') return 'mymap';
+                return null;
+            });
+            channelmappingService.getChannelMappingByName = jest.fn().mockResolvedValue({
+                channel_id: 'other-channel',
+                sender_keypair_id: SENDER_UUID,
+                receiver_keypair_id: null,
+            });
+
+            await command.execute(interaction);
+
+            expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('message.encrypt.channelmappingWrongChannel'));
+        });
     });
 
     describe('error paths', () => {

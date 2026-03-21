@@ -11,7 +11,7 @@ module.exports = {
     /* Stryker restore all */
 
     /**
-     * Lists all channel mappings belonging to the invoking user.
+     * Lists all channel mappings belonging to the invoking user, grouped by channel.
      *
      * @param {import('discord.js').ChatInputCommandInteraction} interaction
      */
@@ -26,16 +26,23 @@ module.exports = {
             });
         }
 
-        const fields = mappings.map(m => ({
-            name: `${m.name} — <#${m.channel_id}>${m.is_default ? i18n.t('channelmapping.list.defaultTag') : ''}`,
-            value: [
+        const channels = new Map();
+        for (const m of mappings) {
+            if (!channels.has(m.channel_id)) channels.set(m.channel_id, []);
+            channels.get(m.channel_id).push(m);
+        }
+
+        const fields = [...channels.entries()].map(([channelId, channelMappings]) => ({
+            name: `<#${channelId}>`,
+            value: channelMappings.map(m => [
+                `▫️ **${m.name}**${m.is_default ? i18n.t('channelmapping.list.defaultTag') : ''}`,
                 i18n.t('channelmapping.list.sender', { name: m.sender_keypair_name }),
                 m.receiver_keypair_id
                     ? (m.receiver_keymapping_id
                         ? i18n.t('channelmapping.list.receiverViaKeymapping', { id: m.receiver_keypair_id, name: m.receiver_keymapping_name })
                         : i18n.t('channelmapping.list.receiver', { id: m.receiver_keypair_id }))
                     : i18n.t('channelmapping.list.receiverNone'),
-            ].join('\n'),
+            ].join('\n')).join('\n\n') + '\n\u200b',
         }));
 
         return interaction.editReply({
