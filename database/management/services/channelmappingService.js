@@ -65,14 +65,12 @@ class ChannelmappingService {
     async getChannelMapping(userId, channelId) {
         serviceInputValidator.assertSnowflake(userId);
         serviceInputValidator.assertSnowflake(channelId, 'channelId');
-        return dbm.withClient((client) =>
-            dbm.executeQuery(
-                client,
-                `SELECT id, channel_id, sender_keypair_id, receiver_keypair_id, receiver_keymapping_id, is_default
-                 FROM channelmapping WHERE user_id = $1 AND channel_id = $2 AND is_default = TRUE`,
-                [userId, channelId],
-            ).then(rows => rows[0] ?? null),
+        const rows = await dbm.query(
+            `SELECT id, channel_id, sender_keypair_id, receiver_keypair_id, receiver_keymapping_id, is_default
+             FROM channelmapping WHERE user_id = $1 AND channel_id = $2 AND is_default = TRUE`,
+            [userId, channelId],
         );
+        return rows[0] ?? null;
     }
 
     /**
@@ -85,14 +83,12 @@ class ChannelmappingService {
     async getChannelMappingByName(userId, name) {
         serviceInputValidator.assertSnowflake(userId);
         serviceInputValidator.assertName(name);
-        return dbm.withClient((client) =>
-            dbm.executeQuery(
-                client,
-                `SELECT id, name, channel_id, sender_keypair_id, receiver_keypair_id, receiver_keymapping_id, is_default
-                 FROM channelmapping WHERE user_id = $1 AND name = $2`,
-                [userId, name],
-            ).then(rows => rows[0] ?? null),
+        const rows = await dbm.query(
+            `SELECT id, name, channel_id, sender_keypair_id, receiver_keypair_id, receiver_keymapping_id, is_default
+             FROM channelmapping WHERE user_id = $1 AND name = $2`,
+            [userId, name],
         );
+        return rows[0] ?? null;
     }
 
     /**
@@ -104,27 +100,24 @@ class ChannelmappingService {
      */
     async listChannelMappings(userId) {
         serviceInputValidator.assertSnowflake(userId);
-        return dbm.withClient((client) =>
-            dbm.executeQuery(
-                client,
-                `SELECT cm.id,
-                        cm.channel_id,
-                        cm.name,
-                        cm.is_default,
-                        cm.sender_keypair_id,
-                        sk.name  AS sender_keypair_name,
-                        cm.receiver_keypair_id,
-                        rk.name  AS receiver_keypair_name,
-                        cm.receiver_keymapping_id,
-                        km.name  AS receiver_keymapping_name
-                 FROM channelmapping cm
-                 JOIN keypair sk ON sk.id = cm.sender_keypair_id
-                 LEFT JOIN keypair rk ON rk.id = cm.receiver_keypair_id
-                 LEFT JOIN keymapping km ON km.id = cm.receiver_keymapping_id
-                 WHERE cm.user_id = $1
-                 ORDER BY cm.channel_id ASC, cm.is_default DESC, cm.created_at ASC`,
-                [userId],
-            ),
+        return dbm.query(
+            `SELECT cm.id,
+                    cm.channel_id,
+                    cm.name,
+                    cm.is_default,
+                    cm.sender_keypair_id,
+                    sk.name  AS sender_keypair_name,
+                    cm.receiver_keypair_id,
+                    rk.name  AS receiver_keypair_name,
+                    cm.receiver_keymapping_id,
+                    km.name  AS receiver_keymapping_name
+             FROM channelmapping cm
+             JOIN keypair sk ON sk.id = cm.sender_keypair_id
+             LEFT JOIN keypair rk ON rk.id = cm.receiver_keypair_id
+             LEFT JOIN keymapping km ON km.id = cm.receiver_keymapping_id
+             WHERE cm.user_id = $1
+             ORDER BY cm.channel_id ASC, cm.is_default DESC, cm.created_at ASC`,
+            [userId],
         );
     }
 

@@ -152,15 +152,12 @@ class KeypairService {
             throw error;
         }
         const kp = cryptoService.generateKeypair();
-        return dbm.withClient(async (client) => {
-            const rows = await dbm.executeQuery(
-                client,
-                `INSERT INTO keypair (user_id, name, public_key, private_key_enc, signing_public_key, signing_private_key_enc)
-                 VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-                [userId, name, kp.publicKey, kp.privateKeyEnc, kp.signingPublicKey, kp.signingPrivateKeyEnc],
-            );
-            return rows[0].id;
-        });
+        const rows = await dbm.query(
+            `INSERT INTO keypair (user_id, name, public_key, private_key_enc, signing_public_key, signing_private_key_enc)
+             VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+            [userId, name, kp.publicKey, kp.privateKeyEnc, kp.signingPublicKey, kp.signingPrivateKeyEnc],
+        );
+        return rows[0].id;
     }
 
     /**
@@ -171,15 +168,12 @@ class KeypairService {
      */
     async listKeypairs(userId) {
         serviceInputValidator.assertSnowflake(userId);
-        return dbm.withClient((client) =>
-            dbm.executeQuery(
-                client,
-                `SELECT id, name, is_default, is_daily, is_shared, created_at
-                 FROM keypair
-                 WHERE user_id = $1
-                 ORDER BY is_default DESC, is_daily DESC, name ASC`,
-                [userId],
-            ),
+        return dbm.query(
+            `SELECT id, name, is_default, is_daily, is_shared, created_at
+             FROM keypair
+             WHERE user_id = $1
+             ORDER BY is_default DESC, is_daily DESC, name ASC`,
+            [userId],
         );
     }
 
@@ -213,13 +207,11 @@ class KeypairService {
     async getKeypairByName(userId, name) {
         serviceInputValidator.assertSnowflake(userId);
         serviceInputValidator.assertName(name);
-        return dbm.withClient((client) =>
-            dbm.executeQuery(
-                client,
-                'SELECT id, name, public_key, private_key_enc, signing_public_key, signing_private_key_enc, share_id FROM keypair WHERE user_id = $1 AND name = $2',
-                [userId, name],
-            ).then(rows => rows[0] ?? null),
+        const rows = await dbm.query(
+            'SELECT id, name, public_key, private_key_enc, signing_public_key, signing_private_key_enc, share_id FROM keypair WHERE user_id = $1 AND name = $2',
+            [userId, name],
         );
+        return rows[0] ?? null;
     }
 
     /**
@@ -230,13 +222,11 @@ class KeypairService {
      */
     async getKeypairById(id) {
         serviceInputValidator.assertUuid(id, 'id');
-        return dbm.withClient((client) =>
-            dbm.executeQuery(
-                client,
-                'SELECT id, name, user_id, public_key, private_key_enc, signing_public_key, signing_private_key_enc, share_id FROM keypair WHERE id = $1 LIMIT 1',
-                [id],
-            ).then(rows => rows[0] ?? null),
+        const rows = await dbm.query(
+            'SELECT id, name, user_id, public_key, private_key_enc, signing_public_key, signing_private_key_enc, share_id FROM keypair WHERE id = $1 LIMIT 1',
+            [id],
         );
+        return rows[0] ?? null;
     }
 
     /**
@@ -387,15 +377,13 @@ class KeypairService {
     async exportKeypair(userId, { name, id }) {
         serviceInputValidator.assertSnowflake(userId);
         if (id) serviceInputValidator.assertUuid(id, 'id');
-        return dbm.withClient((client) =>
-            dbm.executeQuery(
-                client,
-                id
-                    ? 'SELECT id, name, public_key, private_key_enc, signing_public_key, signing_private_key_enc FROM keypair WHERE id = $1 AND user_id = $2'
-                    : 'SELECT id, name, public_key, private_key_enc, signing_public_key, signing_private_key_enc FROM keypair WHERE name = $1 AND user_id = $2',
-                id ? [id, userId] : [name, userId],
-            ).then(rows => rows[0] ?? null),
+        const rows = await dbm.query(
+            id
+                ? 'SELECT id, name, public_key, private_key_enc, signing_public_key, signing_private_key_enc FROM keypair WHERE id = $1 AND user_id = $2'
+                : 'SELECT id, name, public_key, private_key_enc, signing_public_key, signing_private_key_enc FROM keypair WHERE name = $1 AND user_id = $2',
+            id ? [id, userId] : [name, userId],
         );
+        return rows[0] ?? null;
     }
 
     /**
@@ -413,25 +401,23 @@ class KeypairService {
         serviceInputValidator.assertSnowflake(userId);
         serviceInputValidator.assertUuid(senderKpId, 'senderKpId');
         serviceInputValidator.assertUuid(recipientKpId, 'recipientKpId');
-        return dbm.withClient((client) =>
-            dbm.executeQuery(
-                client,
-                `SELECT k.id, k.name, k.private_key_enc, k.share_id,
-                        (k.id = $3
-                         OR (k.share_id IS NOT NULL AND k.share_id = $3)
-                         OR EXISTS (SELECT 1 FROM keypair rk WHERE rk.id = $3 AND rk.share_id = k.id)
-                        ) AS is_recipient
-                 FROM keypair k
-                 WHERE k.user_id = $1
-                   AND (
-                         k.id IN ($2, $3)
-                         OR (k.share_id IS NOT NULL AND k.share_id IN ($2, $3))
-                         OR EXISTS (SELECT 1 FROM keypair pk WHERE pk.id IN ($2, $3) AND pk.share_id = k.id)
-                       )
-                 LIMIT 1`,
-                [userId, senderKpId, recipientKpId],
-            ).then(rows => rows[0] ?? null),
+        const rows = await dbm.query(
+            `SELECT k.id, k.name, k.private_key_enc, k.share_id,
+                    (k.id = $3
+                     OR (k.share_id IS NOT NULL AND k.share_id = $3)
+                     OR EXISTS (SELECT 1 FROM keypair rk WHERE rk.id = $3 AND rk.share_id = k.id)
+                    ) AS is_recipient
+             FROM keypair k
+             WHERE k.user_id = $1
+               AND (
+                     k.id IN ($2, $3)
+                     OR (k.share_id IS NOT NULL AND k.share_id IN ($2, $3))
+                     OR EXISTS (SELECT 1 FROM keypair pk WHERE pk.id IN ($2, $3) AND pk.share_id = k.id)
+                   )
+             LIMIT 1`,
+            [userId, senderKpId, recipientKpId],
         );
+        return rows[0] ?? null;
     }
 
 }

@@ -40,6 +40,18 @@ class DatabaseManagement {
     }
 
     /**
+     * Acquire a client, execute a single query, then release.
+     * Convenience wrapper for the common case of running one SQL statement
+     * without needing to manage the client lifecycle explicitly.
+     * @param {string} queryText
+     * @param {any[]} [values]
+     * @returns {Promise<any[]>} rows
+     */
+    async query(queryText, values) {
+        return this.withClient(client => this.executeQuery(client, queryText, values));
+    }
+
+    /**
      * Acquire a client, run `fn(client)`, then release.
      * @param {(client: import('pg').PoolClient) => Promise<T>} fn
      * @returns {Promise<T>}

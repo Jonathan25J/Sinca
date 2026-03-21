@@ -36,6 +36,28 @@ describe('DatabaseManagement', () => {
     });
 
     // -------------------------------------------------------------------------
+    // query
+    // -------------------------------------------------------------------------
+    describe('query', () => {
+        it('returns rows for the given SQL and values', async () => {
+            mockClient.query.mockResolvedValueOnce({ rows: [{ id: 1 }] });
+            const rows = await db.query('SELECT $1', [1]);
+            expect(rows).toEqual([{ id: 1 }]);
+        });
+
+        it('releases the client after the query', async () => {
+            await db.query('SELECT 1', []);
+            expect(mockClient.release).toHaveBeenCalledTimes(1);
+        });
+
+        it('rethrows and releases the client on error', async () => {
+            mockClient.query.mockRejectedValueOnce(new Error('DB error'));
+            await expect(db.query('BAD SQL', [])).rejects.toThrow('DB error');
+            expect(mockClient.release).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    // -------------------------------------------------------------------------
     // withClient
     // -------------------------------------------------------------------------
     describe('withClient', () => {

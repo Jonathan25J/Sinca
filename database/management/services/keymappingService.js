@@ -22,15 +22,12 @@ class KeymappingService {
         serviceInputValidator.assertSnowflake(userId);
         serviceInputValidator.assertName(name);
         serviceInputValidator.assertUuid(keypairId, 'keypairId');
-        return dbm.withClient(async (client) => {
-            const rows = await dbm.executeQuery(
-                client,
-                `INSERT INTO keymapping (user_id, name, keypair_id)
-                 VALUES ($1, $2, $3) RETURNING id`,
-                [userId, name, keypairId],
-            );
-            return rows[0].id;
-        });
+        const rows = await dbm.query(
+            `INSERT INTO keymapping (user_id, name, keypair_id)
+             VALUES ($1, $2, $3) RETURNING id`,
+            [userId, name, keypairId],
+        );
+        return rows[0].id;
     }
 
     /**
@@ -41,15 +38,12 @@ class KeymappingService {
      */
     async listKeymappings(userId) {
         serviceInputValidator.assertSnowflake(userId);
-        return dbm.withClient((client) =>
-            dbm.executeQuery(
-                client,
-                `SELECT km.id, km.name, km.keypair_id, km.created_at
-                 FROM keymapping km
-                 WHERE km.user_id = $1
-                 ORDER BY km.name ASC`,
-                [userId],
-            ),
+        return dbm.query(
+            `SELECT km.id, km.name, km.keypair_id, km.created_at
+             FROM keymapping km
+             WHERE km.user_id = $1
+             ORDER BY km.name ASC`,
+            [userId],
         );
     }
 
@@ -95,13 +89,11 @@ class KeymappingService {
     async getKeymappingByName(userId, name) {
         serviceInputValidator.assertSnowflake(userId);
         serviceInputValidator.assertName(name);
-        return dbm.withClient((client) =>
-            dbm.executeQuery(
-                client,
-                'SELECT id, name, keypair_id FROM keymapping WHERE user_id = $1 AND name = $2',
-                [userId, name],
-            ).then(rows => rows[0] ?? null),
+        const rows = await dbm.query(
+            'SELECT id, name, keypair_id FROM keymapping WHERE user_id = $1 AND name = $2',
+            [userId, name],
         );
+        return rows[0] ?? null;
     }
 
     /**
