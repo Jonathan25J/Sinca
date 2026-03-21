@@ -83,4 +83,24 @@ describe('keypair export', () => {
 
         expect(mockEmbed.setDescription).toHaveBeenCalledWith('Failed to export keypair.');
     });
+
+    it('exports keypair by id', async () => {
+        const nodeCrypto = require('node:crypto');
+        const kp = nodeCrypto.generateKeyPairSync('x25519');
+        const pubDer  = kp.publicKey.export({ type: 'spki', format: 'der' });
+        const privDer = kp.privateKey.export({ type: 'pkcs8', format: 'der' });
+
+        const interaction = makeInteraction();
+        interaction.options.getString.mockImplementation((key) => key === 'id' ? 'uuid-1' : null);
+        keypairService.exportKeypair = jest.fn().mockResolvedValue({
+            name: 'mykey',
+            public_key:      Buffer.from(pubDer).toString('base64'),
+            private_key_enc: 'encprivkey',
+        });
+        cryptoService._decryptPrivateKey = jest.fn().mockReturnValue(privDer);
+
+        await command.execute(interaction);
+
+        expect(mockEmbed.setTitle).toHaveBeenCalledWith('Export: mykey');
+    });
 });

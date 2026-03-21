@@ -68,4 +68,21 @@ describe('keypair import', () => {
 
         expect(mockEmbed.setDescription).toHaveBeenCalledWith('Invalid password.');
     });
+
+    it('imports with a custom name', async () => {
+        const interaction = makeInteraction();
+        const validId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+        interaction.options.getString.mockImplementation((key) => {
+            if (key === 'id')       return validId;
+            if (key === 'password') return 'pass123';
+            if (key === 'name')     return 'colleague-key';
+            return null;
+        });
+        keypairService.importKeypair = jest.fn().mockResolvedValue({ success: true, name: 'colleague-key', id: validId });
+
+        await command.execute(interaction);
+
+        expect(keypairService.importKeypair).toHaveBeenCalledWith('user-123', validId, 'pass123', 'colleague-key');
+        expect(mockEmbed.setTitle).toHaveBeenCalledWith('Keypair Imported');
+    });
 });

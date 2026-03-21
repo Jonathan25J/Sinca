@@ -82,4 +82,21 @@ describe('keypair list', () => {
             { name: 'sharedkey  (shared)', value: 'uuid-3' },
         ]);
     });
+
+    it('lists multiple keypairs with different tags', async () => {
+        const interaction = makeInteraction();
+        keypairService.listKeypairs = jest.fn().mockResolvedValue([
+            { id: 'uuid-1', name: 'kp1', is_default: true,  is_daily: false, is_shared: false },
+            { id: 'uuid-2', name: 'kp2', is_default: false, is_daily: true,  is_shared: false },
+            { id: 'uuid-3', name: 'kp3', is_default: false, is_daily: false, is_shared: false },
+        ]);
+
+        await command.execute(interaction);
+
+        expect(mockEmbed.addFields).toHaveBeenCalledWith([
+            { name: 'kp1  (default)', value: 'uuid-1' },
+            { name: 'kp2  (daily)',   value: 'uuid-2' },
+            { name: 'kp3',            value: 'uuid-3' },
+        ]);
+    });
 });

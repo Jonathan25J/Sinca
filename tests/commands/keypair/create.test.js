@@ -67,4 +67,14 @@ describe('keypair create', () => {
 
         expect(mockEmbed.setDescription).toHaveBeenCalledWith('Failed to create keypair.');
     });
+
+    it('trims whitespace from name before creating', async () => {
+        const interaction = makeInteraction();
+        interaction.options.getString.mockReturnValue('  mykey  ');
+        keypairService.createKeypair = jest.fn().mockResolvedValue('uuid-123');
+
+        await command.execute(interaction);
+
+        expect(keypairService.createKeypair).toHaveBeenCalledWith('user-123', 'mykey');
+    });
 });

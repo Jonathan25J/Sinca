@@ -68,4 +68,25 @@ describe('channelmapping list', () => {
 
         expect(mockEmbed.addFields).toHaveBeenCalled();
     });
+
+    it('lists mapping with direct receiver keypair (no keymapping)', async () => {
+        const interaction = makeInteraction();
+        channelmappingService.listChannelMappings = jest.fn().mockResolvedValue([
+            {
+                name: 'mychan',
+                channel_id: 'ch-1',
+                is_default: false,
+                sender_keypair_name: 'mykey',
+                receiver_keypair_id: 'uuid-r',
+                receiver_keymapping_id: null,
+                receiver_keymapping_name: null,
+            },
+        ]);
+
+        await command.execute(interaction);
+
+        const [[fields]] = mockEmbed.addFields.mock.calls;
+        expect(fields[0].value).toContain('Receiver: uuid-r');
+        expect(fields[0].value).not.toContain('via keymapping');
+    });
 });

@@ -143,4 +143,24 @@ describe('message decrypt', () => {
 
         expect(mockEmbed.setTitle).toHaveBeenCalledWith('Decrypted Message');
     });
+
+    it('decrypts successfully via share_id resolution', async () => {
+        const interaction = makeInteraction();
+        interaction.options.getString.mockImplementation((key) => {
+            if (key === 'content') return 'validpayload';
+            if (key === 'keypair') return 'mykey';
+            return null;
+        });
+        // payload.r matches ownKp.share_id — imported copy of the recipient keypair
+        const parsed = { s: 'uuid-s', r: 'uuid-r-original', sig: 'sig' };
+        cryptoService.deserializePayload = jest.fn().mockReturnValue(parsed);
+        keypairService.getKeypairByName  = jest.fn().mockResolvedValue({ id: 'uuid-r-imported', name: 'mykey', private_key_enc: 'enc', share_id: 'uuid-r-original' });
+        keypairService.getKeypairById    = jest.fn().mockResolvedValue({ id: 'uuid-s', signing_public_key: 'spk', share_id: null });
+        cryptoService.decryptMessage     = jest.fn().mockReturnValue('Hello via share_id!');
+
+        await command.execute(interaction);
+
+        expect(mockEmbed.setTitle).toHaveBeenCalledWith('Decrypted Message');
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith('Hello via share_id!');
+    });
 });
