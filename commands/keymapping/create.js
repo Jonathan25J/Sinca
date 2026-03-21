@@ -6,6 +6,7 @@ const logger            = require('../../logger');
 const constantProvisioning         = require('../../utils/provisioning/ConstantProvisioning');
 
 module.exports = {
+    /* Stryker disable all */
     data: new SlashCommandSubcommandBuilder()
         .setName('create')
         .setDescription('Map a name to a recipient keypair ID')
@@ -21,6 +22,7 @@ module.exports = {
             .setDescription("The recipient's keypair ID to map this name to")
             .setRequired(true),
         ),
+    /* Stryker restore all */
 
     /**
      * Creates a keymapping that aliases a name to a recipient keypair ID.

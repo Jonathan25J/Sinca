@@ -5,6 +5,7 @@ const commandValidationHelper  = require('../../utils/helpers/CommandValidationH
 
 
 module.exports = {
+    /* Stryker disable all */
     data: new SlashCommandSubcommandBuilder()
         .setName('share')
         .setDescription('Share a keypair so others can import it with a password')
@@ -25,6 +26,7 @@ module.exports = {
             .setDescription('ID of the keypair to share')
             .setRequired(false),
         ),
+    /* Stryker restore all */
 
     /**
      * Marks a keypair as shared and sets a password so others can import it.

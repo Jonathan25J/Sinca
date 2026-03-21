@@ -3,6 +3,7 @@ const userService         = require('../../database/management/services/userServ
 const embedBuilderFactory = require('../../utils/factory/EmbedBuilderFactory');
 
 module.exports = {
+    /* Stryker disable all */
     data: new SlashCommandSubcommandBuilder()
         .setName('auto-decrypt')
         .setDescription('Toggle automatic keypair resolution when decrypting messages via context menu')
@@ -11,6 +12,7 @@ module.exports = {
             .setDescription('Enable or disable auto-decrypt')
             .setRequired(true),
         ),
+    /* Stryker restore all */
 
     /**
      * Enables or disables the auto-decrypt setting for the invoking user.

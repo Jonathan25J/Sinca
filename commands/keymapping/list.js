@@ -3,9 +3,11 @@ const keymappingService = require('../../database/management/services/keymapping
 const embedBuilderFactory         = require('../../utils/factory/EmbedBuilderFactory');
 
 module.exports = {
+    /* Stryker disable all */
     data: new SlashCommandSubcommandBuilder()
         .setName('list')
         .setDescription('List your keymappings'),
+    /* Stryker restore all */
 
     /**
      * Lists all keymappings belonging to the invoking user.

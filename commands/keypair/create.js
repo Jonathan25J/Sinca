@@ -5,6 +5,7 @@ const logger         = require('../../logger');
 
 
 module.exports = {
+    /* Stryker disable all */
     data: new SlashCommandSubcommandBuilder()
         .setName('create')
         .setDescription('Generate a new named keypair')
@@ -15,6 +16,7 @@ module.exports = {
             .setMinLength(1)
             .setMaxLength(100),
         ),
+    /* Stryker restore all */
 
     /**
      * Creates a new named keypair for the invoking user.

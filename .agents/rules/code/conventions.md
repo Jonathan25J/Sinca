@@ -1,5 +1,9 @@
 # Code Conventions
 
+## Style
+
+- **Do not use `'use strict'`**: The project targets Node.js 23 in CommonJS mode. Strict mode is unnecessary and must not be added to new or existing files.
+
 ## Module / Class Exports
 
 Every service class and utility class **must export a class instance** (singleton), never bare functions.

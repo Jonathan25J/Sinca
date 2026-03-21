@@ -8,3 +8,8 @@ database/data/*
 
 # Logs
 logs/
+
+# Testing
+coverage/*
+reports/*
+.stryker-tmp

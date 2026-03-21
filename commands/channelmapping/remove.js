@@ -3,6 +3,7 @@ const channelmappingService = require('../../database/management/services/channe
 const embedBuilderFactory   = require('../../utils/factory/EmbedBuilderFactory');
 
 module.exports = {
+    /* Stryker disable all */
     data: new SlashCommandSubcommandBuilder()
         .setName('remove')
         .setDescription('Remove a channel mapping')
@@ -13,6 +14,7 @@ module.exports = {
             .setMinLength(1)
             .setMaxLength(100),
         ),
+    /* Stryker restore all */
 
     /**
      * Removes a channel mapping by name. If the removed mapping was the

@@ -6,6 +6,7 @@ const embedBuilderFactory     = require('../../utils/factory/EmbedBuilderFactory
 const constantProvisioning    = require('../../utils/provisioning/ConstantProvisioning');
 
 module.exports = {
+    /* Stryker disable all */
     data: new SlashCommandSubcommandBuilder()
         .setName('create')
         .setDescription('Set default keypairs for a channel')
@@ -31,6 +32,7 @@ module.exports = {
             .setDescription("Recipient's keypair ID or your keymapping name")
             .setRequired(false),
         ),
+    /* Stryker restore all */
 
     /**
      * Creates a channel mapping that stores default sender and optional receiver
