@@ -50,6 +50,20 @@ describe('keypair share', () => {
         expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('keypair.service.notFound'));
     });
 
+    it('shows error when attempting to share the daily keypair', async () => {
+        const interaction = makeInteraction();
+        interaction.options.getString.mockImplementation((key) => {
+            if (key === 'name')     return 'daily';
+            if (key === 'password') return 'secret';
+            return null;
+        });
+        keypairService.shareKeypair = jest.fn().mockResolvedValue({ success: false, reason: i18n.t('keypair.service.dailyCannotBe', { action: 'shared' }) });
+
+        await command.execute(interaction);
+
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('keypair.service.dailyCannotBe', { action: 'shared' }));
+    });
+
     it('returns early when validateNameOrId fails', async () => {
         const interaction = makeInteraction();
         interaction.options.getString.mockReturnValue(null);

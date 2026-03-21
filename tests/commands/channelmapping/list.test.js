@@ -27,7 +27,7 @@ describe('channelmapping list', () => {
         expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('channelmapping.list.empty'));
     });
 
-    it('lists mappings without receiver', async () => {
+    it('groups mappings by channel, showing channel as field name', async () => {
         const interaction = makeInteraction();
         channelmappingService.listChannelMappings = jest.fn().mockResolvedValue([
             {
@@ -43,7 +43,10 @@ describe('channelmapping list', () => {
         await command.execute(interaction);
 
         expect(mockEmbed.setTitle).toHaveBeenCalledWith(i18n.t('channelmapping.list.title'));
-        expect(mockEmbed.addFields).toHaveBeenCalled();
+        const [[fields]] = mockEmbed.addFields.mock.calls;
+        expect(fields[0].name).toBe('<#ch-1>');
+        expect(fields[0].value).toContain('mychan');
+        expect(fields[0].value).toContain(i18n.t('channelmapping.list.defaultTag'));
     });
 
     it('lists mappings with receiver via keymapping', async () => {
@@ -62,7 +65,8 @@ describe('channelmapping list', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.addFields).toHaveBeenCalled();
+        const [[fields]] = mockEmbed.addFields.mock.calls;
+        expect(fields[0].value).toContain(i18n.t('channelmapping.list.receiverViaKeymapping', { id: 'uuid-r', name: 'alice' }));
     });
 
     it('lists mapping with direct receiver keypair (no keymapping)', async () => {
@@ -84,5 +88,64 @@ describe('channelmapping list', () => {
         const [[fields]] = mockEmbed.addFields.mock.calls;
         expect(fields[0].value).toContain(i18n.t('channelmapping.list.receiver', { id: 'uuid-r' }));
         expect(fields[0].value).not.toContain('via keymapping');
+    });
+
+    it('places multiple mappings for the same channel in one field', async () => {
+        const interaction = makeInteraction();
+        channelmappingService.listChannelMappings = jest.fn().mockResolvedValue([
+            {
+                name: 'mapping-a',
+                channel_id: 'ch-1',
+                is_default: true,
+                sender_keypair_name: 'keyA',
+                receiver_keypair_id: null,
+                receiver_keymapping_id: null,
+            },
+            {
+                name: 'mapping-b',
+                channel_id: 'ch-1',
+                is_default: false,
+                sender_keypair_name: 'keyB',
+                receiver_keypair_id: null,
+                receiver_keymapping_id: null,
+            },
+        ]);
+
+        await command.execute(interaction);
+
+        const [[fields]] = mockEmbed.addFields.mock.calls;
+        expect(fields).toHaveLength(1);
+        expect(fields[0].name).toBe('<#ch-1>');
+        expect(fields[0].value).toContain('mapping-a');
+        expect(fields[0].value).toContain('mapping-b');
+    });
+
+    it('creates one field per channel when mappings span multiple channels', async () => {
+        const interaction = makeInteraction();
+        channelmappingService.listChannelMappings = jest.fn().mockResolvedValue([
+            {
+                name: 'map-1',
+                channel_id: 'ch-1',
+                is_default: true,
+                sender_keypair_name: 'key1',
+                receiver_keypair_id: null,
+                receiver_keymapping_id: null,
+            },
+            {
+                name: 'map-2',
+                channel_id: 'ch-2',
+                is_default: true,
+                sender_keypair_name: 'key2',
+                receiver_keypair_id: null,
+                receiver_keymapping_id: null,
+            },
+        ]);
+
+        await command.execute(interaction);
+
+        const [[fields]] = mockEmbed.addFields.mock.calls;
+        expect(fields).toHaveLength(2);
+        expect(fields[0].name).toBe('<#ch-1>');
+        expect(fields[1].name).toBe('<#ch-2>');
     });
 });
