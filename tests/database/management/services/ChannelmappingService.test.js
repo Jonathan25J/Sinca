@@ -4,6 +4,7 @@ jest.mock('../../../../utils/provisioning/SecretsProvisioning', () => ({}));
 const { _mockClient: mockClient } = require('pg');
 const db = require('../../../../database/management/databaseManagement');
 const channelmappingService = require('../../../../database/management/services/channelmappingService');
+const i18n = require('../../../../utils/services/I18nService');
 
 function queueQueryResults(...results) {
     mockClient.query.mockReset();
@@ -49,7 +50,7 @@ describe('ChannelmappingService', () => {
             const dupErr = Object.assign(new Error('dup'), { code: '23505' });
             queueQueryResults([], [], dupErr);
             const result = await channelmappingService.createChannelMapping('u1', 'dup', 'ch1', 'skp1', null, null);
-            expect(result).toEqual({ success: false, reason: 'A channel mapping named `dup` already exists.' });
+            expect(result).toEqual({ success: false, reason: i18n.t('channelmapping.service.duplicateName', { name: 'dup' }) });
         });
     });
 
@@ -161,7 +162,7 @@ describe('ChannelmappingService', () => {
         it('returns failure when mapping is not found', async () => {
             queueQueryResults([], []);
             const result = await channelmappingService.removeChannelMapping('u1', 'missing');
-            expect(result).toEqual({ success: false, reason: 'No channel mapping named `missing` found.' });
+            expect(result).toEqual({ success: false, reason: i18n.t('common.errors.channelmappingNotFoundByName', { name: 'missing' }) });
         });
     });
 
@@ -172,7 +173,7 @@ describe('ChannelmappingService', () => {
         it('returns failure when mapping is not found', async () => {
             queueQueryResults([], []);
             const result = await channelmappingService.editChannelMapping('u1', 'missing', null, undefined, undefined, undefined);
-            expect(result).toEqual({ success: false, reason: 'No channel mapping named `missing` found.' });
+            expect(result).toEqual({ success: false, reason: i18n.t('common.errors.channelmappingNotFoundByName', { name: 'missing' }) });
         });
 
         it('returns failure when nothing to update', async () => {
@@ -181,7 +182,7 @@ describe('ChannelmappingService', () => {
                 [{ id: 'cm1', channel_id: 'ch1', is_default: true }],
             );
             const result = await channelmappingService.editChannelMapping('u1', 'home', null, undefined, undefined, undefined);
-            expect(result).toEqual({ success: false, reason: 'Nothing to update.' });
+            expect(result).toEqual({ success: false, reason: i18n.t('channelmapping.service.nothingToUpdate') });
         });
 
         it('renames the mapping successfully', async () => {
@@ -246,7 +247,7 @@ describe('ChannelmappingService', () => {
             );
             const result = await channelmappingService.editChannelMapping('u1', 'home', null, undefined, undefined, true);
             // Nothing to update when already default and no other fields changed
-            expect(result).toEqual({ success: false, reason: 'Nothing to update.' });
+            expect(result).toEqual({ success: false, reason: i18n.t('channelmapping.service.nothingToUpdate') });
             const sqlCalls = mockClient.query.mock.calls.map(c => c[0]).filter(s => typeof s === 'string');
             expect(sqlCalls.some(s => s.includes('SET is_default = FALSE'))).toBe(false);
         });
@@ -259,7 +260,7 @@ describe('ChannelmappingService', () => {
                 dupErr,
             );
             const result = await channelmappingService.editChannelMapping('u1', 'home', 'dup-name', undefined, undefined, undefined);
-            expect(result).toEqual({ success: false, reason: 'A channel mapping named `dup-name` already exists.' });
+            expect(result).toEqual({ success: false, reason: i18n.t('channelmapping.service.duplicateName', { name: 'dup-name' }) });
         });
 
         it('rethrows unexpected errors', async () => {

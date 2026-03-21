@@ -12,6 +12,7 @@ const keypairService      = require('../../../database/management/services/keypa
 const keymappingService   = require('../../../database/management/services/keymappingService');
 const embedBuilderFactory = require('../../../utils/factory/EmbedBuilderFactory');
 const { makeInteraction, makeEmbed } = require('../../helpers/commandHelpers');
+const i18n    = require('../../../utils/services/I18nService');
 const command = require('../../../commands/keymapping/create');
 
 const VALID_UUID = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
@@ -35,7 +36,7 @@ describe('keymapping create', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith('Invalid keypair ID format.');
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('common.errors.invalidKeypairIdFormat'));
         expect(keypairService.getKeypairById).not.toHaveBeenCalled();
     });
 
@@ -50,7 +51,7 @@ describe('keymapping create', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('No keypair found'));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('common.errors.keypairNotFoundById', { id: VALID_UUID }));
     });
 
     it('shows error when targeting own keypair', async () => {
@@ -64,7 +65,7 @@ describe('keymapping create', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith('You cannot create a keymapping to your own keypair.');
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('keymapping.create.cannotMapOwn'));
     });
 
     it('creates keymapping successfully', async () => {
@@ -79,7 +80,7 @@ describe('keymapping create', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setTitle).toHaveBeenCalledWith('Keymapping Created');
+        expect(mockEmbed.setTitle).toHaveBeenCalledWith(i18n.t('keymapping.create.title'));
     });
 
     it('handles duplicate name error (23505)', async () => {
@@ -95,7 +96,7 @@ describe('keymapping create', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('already have a keymapping named'));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('keymapping.create.duplicateName', { name: 'alice' }));
     });
 
     it('handles generic error', async () => {
@@ -110,6 +111,6 @@ describe('keymapping create', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith('Failed to create keymapping.');
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('keymapping.create.failed'));
     });
 });

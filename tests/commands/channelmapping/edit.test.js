@@ -13,6 +13,7 @@ const keymappingService     = require('../../../database/management/services/key
 const channelmappingService = require('../../../database/management/services/channelmappingService');
 const embedBuilderFactory   = require('../../../utils/factory/EmbedBuilderFactory');
 const { makeInteraction, makeEmbed } = require('../../helpers/commandHelpers');
+const i18n    = require('../../../utils/services/I18nService');
 const command = require('../../../commands/channelmapping/edit');
 
 const SENDER_UUID   = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
@@ -37,7 +38,7 @@ describe('channelmapping edit', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('cannot unset the default'));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('channelmapping.edit.cannotUnsetDefault'));
     });
 
     it('shows error when no fields provided', async () => {
@@ -47,7 +48,7 @@ describe('channelmapping edit', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('Provide at least one field'));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('channelmapping.edit.noFieldsProvided'));
     });
 
     it('renames channel mapping (new_name only)', async () => {
@@ -61,7 +62,7 @@ describe('channelmapping edit', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith('Channel mapping updated.');
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('channelmapping.edit.success'));
     });
 
     it('updates sender by name', async () => {
@@ -76,7 +77,7 @@ describe('channelmapping edit', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith('Channel mapping updated.');
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('channelmapping.edit.success'));
     });
 
     it('updates sender by UUID', async () => {
@@ -91,7 +92,7 @@ describe('channelmapping edit', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith('Channel mapping updated.');
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('channelmapping.edit.success'));
     });
 
     it('shows error when sender UUID not found', async () => {
@@ -106,7 +107,7 @@ describe('channelmapping edit', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('No keypair found with ID'));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('common.errors.keypairNotFoundById', { id: SENDER_UUID }));
     });
 
     it('shows error when sender name not found', async () => {
@@ -121,7 +122,7 @@ describe('channelmapping edit', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining("don't have a keypair named"));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('common.errors.keypairNotFoundByName', { name: 'badkey' }));
     });
 
     it('clears receiver when clear_receiver is true', async () => {
@@ -148,7 +149,7 @@ describe('channelmapping edit', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith('Channel mapping updated.');
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('channelmapping.edit.success'));
     });
 
     it('shows error when receiver UUID is own keypair', async () => {
@@ -163,7 +164,7 @@ describe('channelmapping edit', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('cannot set your own keypair as the receiver'));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('common.errors.cannotSetOwnReceiver'));
     });
 
     it('updates receiver by keymapping name', async () => {
@@ -178,7 +179,7 @@ describe('channelmapping edit', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith('Channel mapping updated.');
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('channelmapping.edit.success'));
     });
 
     it('shows error when receiver keymapping not found', async () => {
@@ -193,7 +194,7 @@ describe('channelmapping edit', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('No keymapping named'));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('common.errors.keymappingNotFoundByName', { name: 'unknownmap' }));
     });
 
     it('sets is_default to true', async () => {
@@ -216,10 +217,10 @@ describe('channelmapping edit', () => {
             return null;
         });
         interaction.options.getBoolean.mockReturnValue(null);
-        channelmappingService.editChannelMapping = jest.fn().mockResolvedValue({ success: false, reason: 'Not found.' });
+        channelmappingService.editChannelMapping = jest.fn().mockResolvedValue({ success: false, reason: i18n.t('common.errors.channelmappingNotFoundByName', { name: 'mychan' }) });
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith('Not found.');
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('common.errors.channelmappingNotFoundByName', { name: 'mychan' }));
     });
 });

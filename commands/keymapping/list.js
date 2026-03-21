@@ -1,6 +1,7 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const keymappingService = require('../../database/management/services/keymappingService');
 const embedBuilderFactory         = require('../../utils/factory/EmbedBuilderFactory');
+const i18n              = require('../../utils/services/I18nService');
 
 module.exports = {
     /* Stryker disable all */
@@ -21,7 +22,7 @@ module.exports = {
         const mappings = await keymappingService.listKeymappings(userId);
 
         if (!mappings.length) {
-            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('You have no keymappings yet. Use `/keymapping create` to add one.')] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('keymapping.list.empty'))] });
         }
 
         const fields = mappings.map(m => ({
@@ -31,7 +32,7 @@ module.exports = {
 
         return interaction.editReply({
             embeds: [embedBuilderFactory.create()
-                .setTitle('Your Keymappings')
+                .setTitle(i18n.t('keymapping.list.title'))
                 .addFields(fields)],
         });
     },

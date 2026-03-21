@@ -1,6 +1,7 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const userService         = require('../../database/management/services/userService');
 const embedBuilderFactory = require('../../utils/factory/EmbedBuilderFactory');
+const i18n                = require('../../utils/services/I18nService');
 
 module.exports = {
     /* Stryker disable all */
@@ -31,8 +32,8 @@ module.exports = {
 
         return interaction.editReply({
             embeds: [embedBuilderFactory.create()
-                .setTitle('Settings Updated')
-                .setDescription(`Auto-decrypt is now **${enabled ? 'enabled' : 'disabled'}**.`)],
+                .setTitle(i18n.t('settings.autoDecrypt.title'))
+                .setDescription(i18n.t('settings.autoDecrypt.description', { status: enabled ? i18n.t('common.enabled') : i18n.t('common.disabled') }))],
         });
     },
 };

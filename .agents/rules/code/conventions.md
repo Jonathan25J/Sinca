@@ -109,3 +109,13 @@ User provisioning (default + daily keypairs) is handled **once** per interaction
 ## Shared Validation
 
 Use `utils/helpers/CommandValidationHelper.js` for common option validation (e.g. `validateNameOrId`). Do not duplicate validation logic across commands.
+
+## Internationalization (i18n)
+
+All user-facing strings must be defined in `locales/en.json` and accessed via `I18nService.t(key, replacements)`. Never hardcode user-facing text in source or test files.
+
+- **Locale files** live in `locales/` as `{locale}.json` (e.g. `en.json`).
+- **Keys** use dot-separated paths organised by domain: `keypair.create.title`, `common.errors.messageFetchFailed`, `validation.provideNameOrId`.
+- **Placeholders** use `{{name}}` syntax: `"reservedName": "\"{{name}}\" is a reserved keypair name."`.
+- **Service-level messages** belong under `{domain}.service.*` (e.g. `keypair.service.notFound`).
+- **Tests** must import `I18nService` and use `i18n.t()` for all message assertions — never compare against raw English strings.

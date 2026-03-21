@@ -1,4 +1,5 @@
 const embedBuilderFactory = require('../factory/EmbedBuilderFactory');
+const i18n                = require('../services/I18nService');
 
 /**
  * CommandValidationHelper provides reusable validation helpers for slash command
@@ -19,13 +20,13 @@ class CommandValidationHelper {
     async validateNameOrId(interaction, name, id) {
         if (!name && !id) {
             await interaction.editReply({
-                embeds: [embedBuilderFactory.create().setDescription('Provide either a `name` or an `id`.')],
+                embeds: [embedBuilderFactory.create().setDescription(i18n.t('validation.provideNameOrId'))],
             });
             return false;
         }
         if (name && id) {
             await interaction.editReply({
-                embeds: [embedBuilderFactory.create().setDescription('Provide only one of `name` or `id`, not both.')],
+                embeds: [embedBuilderFactory.create().setDescription(i18n.t('validation.provideOnlyNameOrId'))],
             });
             return false;
         }

@@ -4,6 +4,7 @@ const keymappingService = require('../../database/management/services/keymapping
 const embedBuilderFactory         = require('../../utils/factory/EmbedBuilderFactory');
 const logger            = require('../../logger');
 const constantProvisioning         = require('../../utils/provisioning/ConstantProvisioning');
+const i18n              = require('../../utils/services/I18nService');
 
 module.exports = {
     /* Stryker disable all */
@@ -37,16 +38,16 @@ module.exports = {
         const keypairId = interaction.options.getString('keypair_id', true).trim();
 
         if (!constantProvisioning.UUID_RE.test(keypairId)) {
-            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('Invalid keypair ID format.')] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('common.errors.invalidKeypairIdFormat'))] });
         }
 
         const targetKp = await keypairService.getKeypairById(keypairId);
         if (!targetKp) {
-            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(`No keypair found with ID \`${keypairId}\`.`)] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('common.errors.keypairNotFoundById', { id: keypairId }))] });
         }
 
         if (targetKp.user_id === userId) {
-            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('You cannot create a keymapping to your own keypair.')] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('keymapping.create.cannotMapOwn'))] });
         }
 
 
@@ -54,18 +55,18 @@ module.exports = {
             await keymappingService.createKeymapping(userId, name, keypairId);
             return interaction.editReply({
                 embeds: [embedBuilderFactory.create()
-                    .setTitle('Keymapping Created')
+                    .setTitle(i18n.t('keymapping.create.title'))
                     .addFields(
-                        { name: 'Name', value: `${name}`, inline: true },
-                        { name: 'Keypair ID', value: `${keypairId}`, inline: true },
+                        { name: i18n.t('common.fields.name'), value: `${name}`, inline: true },
+                        { name: i18n.t('common.fields.keypairId'), value: `${keypairId}`, inline: true },
                     )],
             });
         } catch (err) {
             if (err.code === '23505') {
-                return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(`You already have a keymapping named \`${name}\`.`)] });
+                return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('keymapping.create.duplicateName', { name }))] });
             }
             logger.error('createKeymapping failed:', err);
-            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('Failed to create keymapping.')] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('keymapping.create.failed'))] });
         }
     },
 };

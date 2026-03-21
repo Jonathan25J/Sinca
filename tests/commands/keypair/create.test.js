@@ -7,6 +7,7 @@ jest.mock('../../../logger', () => ({ error: jest.fn(), info: jest.fn() }));
 const keypairService      = require('../../../database/management/services/keypairService');
 const embedBuilderFactory = require('../../../utils/factory/EmbedBuilderFactory');
 const { makeInteraction, makeEmbed } = require('../../helpers/commandHelpers');
+const i18n    = require('../../../utils/services/I18nService');
 const command = require('../../../commands/keypair/create');
 
 let mockEmbed;
@@ -28,7 +29,7 @@ describe('keypair create', () => {
         expect(interaction.deferReply).toHaveBeenCalledWith({ flags: 64 });
         expect(keypairService.createKeypair).toHaveBeenCalledWith('user-123', 'mykey');
         expect(interaction.editReply).toHaveBeenCalled();
-        expect(mockEmbed.setTitle).toHaveBeenCalledWith('Keypair Created');
+        expect(mockEmbed.setTitle).toHaveBeenCalledWith(i18n.t('keypair.create.title'));
     });
 
     it('handles duplicate name error (23505)', async () => {
@@ -39,18 +40,19 @@ describe('keypair create', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('already have a keypair named'));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('keypair.create.duplicateName', { name: 'mykey' }));
     });
 
     it('handles reserved keypair name error', async () => {
         const interaction = makeInteraction();
         interaction.options.getString.mockReturnValue('default');
-        const err = new Error('reserved keypair name: default');
+        const err = new Error(i18n.t('keypair.service.reservedName', { name: 'default' }));
+        err.code = 'RESERVED_NAME';
         keypairService.createKeypair = jest.fn().mockRejectedValue(err);
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith('reserved keypair name: default');
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('keypair.service.reservedName', { name: 'default' }));
     });
 
     it('handles generic error', async () => {
@@ -60,7 +62,7 @@ describe('keypair create', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith('Failed to create keypair.');
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('keypair.create.failed'));
     });
 
 });

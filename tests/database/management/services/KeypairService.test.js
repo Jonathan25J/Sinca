@@ -7,6 +7,7 @@ jest.mock('../../../../utils/provisioning/SecretsProvisioning', () => ({}));
 const { _mockClient: mockClient } = require('pg');
 const db = require('../../../../database/management/databaseManagement');
 const keypairService = require('../../../../database/management/services/keypairService');
+const i18n = require('../../../../utils/services/I18nService');
 
 /**
  * Helper: set up sequential mock return values for mockClient.query.
@@ -39,11 +40,11 @@ describe('KeypairService', () => {
         });
 
         it('throws for a reserved name "default"', async () => {
-            await expect(keypairService.createKeypair('u1', 'default')).rejects.toThrow('"default" is a reserved keypair name.');
+            await expect(keypairService.createKeypair('u1', 'default')).rejects.toThrow(i18n.t('keypair.service.reservedName', { name: 'default' }));
         });
 
         it('throws for a reserved name "daily"', async () => {
-            await expect(keypairService.createKeypair('u1', 'daily')).rejects.toThrow('"daily" is a reserved keypair name.');
+            await expect(keypairService.createKeypair('u1', 'daily')).rejects.toThrow(i18n.t('keypair.service.reservedName', { name: 'daily' }));
         });
 
         it('is case-insensitive for reserved names', async () => {
@@ -124,19 +125,19 @@ describe('KeypairService', () => {
         it('returns failure when keypair is not found', async () => {
             queueQueryResults([]);
             const result = await keypairService.removeKeypair('u1', { name: 'missing' });
-            expect(result).toEqual({ success: false, reason: 'Keypair not found.' });
+            expect(result).toEqual({ success: false, reason: i18n.t('keypair.service.notFound') });
         });
 
         it('returns failure when keypair is the default', async () => {
             queueQueryResults([{ id: 'kp1', is_default: true, is_daily: false }]);
             const result = await keypairService.removeKeypair('u1', { name: 'default' });
-            expect(result).toEqual({ success: false, reason: 'The default keypair cannot be removed.' });
+            expect(result).toEqual({ success: false, reason: i18n.t('keypair.service.defaultCannotBe', { action: 'removed' }) });
         });
 
         it('returns failure when keypair is the daily keypair', async () => {
             queueQueryResults([{ id: 'kp2', is_default: false, is_daily: true }]);
             const result = await keypairService.removeKeypair('u1', { id: 'kp2' });
-            expect(result).toEqual({ success: false, reason: 'The daily keypair cannot be removed.' });
+            expect(result).toEqual({ success: false, reason: i18n.t('keypair.service.dailyCannotBe', { action: 'removed' }) });
         });
 
         it('finds keypair by id when id selector is used', async () => {
@@ -164,19 +165,19 @@ describe('KeypairService', () => {
 
         it('returns failure for a reserved new name', async () => {
             const result = await keypairService.renameKeypair('u1', { name: 'work' }, 'default');
-            expect(result).toEqual({ success: false, reason: '"default" is a reserved keypair name.' });
+            expect(result).toEqual({ success: false, reason: i18n.t('keypair.service.reservedName', { name: 'default' }) });
         });
 
         it('returns failure when keypair is not found', async () => {
             queueQueryResults([]);
             const result = await keypairService.renameKeypair('u1', { name: 'missing' }, 'newname');
-            expect(result).toEqual({ success: false, reason: 'Keypair not found.' });
+            expect(result).toEqual({ success: false, reason: i18n.t('keypair.service.notFound') });
         });
 
         it('returns failure when keypair is the daily keypair', async () => {
             queueQueryResults([{ id: 'kp2', is_default: false, is_daily: true }]);
             const result = await keypairService.renameKeypair('u1', { name: 'daily' }, 'newname');
-            expect(result).toEqual({ success: false, reason: 'The daily keypair cannot be renamed.' });
+            expect(result).toEqual({ success: false, reason: i18n.t('keypair.service.dailyCannotBe', { action: 'renamed' }) });
         });
 
         it('returns failure on unique constraint violation (23505)', async () => {
@@ -186,7 +187,7 @@ describe('KeypairService', () => {
                 dupErr,
             );
             const result = await keypairService.renameKeypair('u1', { name: 'work' }, 'existing');
-            expect(result).toEqual({ success: false, reason: 'You already have a keypair named `existing`.' });
+            expect(result).toEqual({ success: false, reason: i18n.t('keypair.service.duplicateName', { name: 'existing' }) });
         });
 
         it('rethrows non-duplicate errors', async () => {
@@ -215,13 +216,13 @@ describe('KeypairService', () => {
         it('returns failure when keypair is default', async () => {
             queueQueryResults([{ id: 'kp1', is_default: true, is_daily: false }]);
             const result = await keypairService.shareKeypair('u1', { name: 'default' }, 'password');
-            expect(result).toEqual({ success: false, reason: 'The default keypair cannot be shared.' });
+            expect(result).toEqual({ success: false, reason: i18n.t('keypair.service.defaultCannotBe', { action: 'shared' }) });
         });
 
         it('returns failure when keypair is the daily keypair', async () => {
             queueQueryResults([{ id: 'kp-d', is_default: false, is_daily: true }]);
             const result = await keypairService.shareKeypair('u1', { name: 'daily' }, 'password');
-            expect(result).toEqual({ success: false, reason: 'The daily keypair cannot be shared.' });
+            expect(result).toEqual({ success: false, reason: i18n.t('keypair.service.dailyCannotBe', { action: 'shared' }) });
         });
     });
 
@@ -241,7 +242,7 @@ describe('KeypairService', () => {
         it('returns failure when keypair is not found', async () => {
             queueQueryResults([]);
             const result = await keypairService.stopShareKeypair('u1', { name: 'missing' });
-            expect(result).toEqual({ success: false, reason: 'Keypair not found.' });
+            expect(result).toEqual({ success: false, reason: i18n.t('keypair.service.notFound') });
         });
     });
 
@@ -263,14 +264,14 @@ describe('KeypairService', () => {
         it('returns failure when keypair is not found or not shared', async () => {
             queueQueryResults([]);
             const result = await keypairService.importKeypair('importer', 'shared-id', 'pass', null);
-            expect(result).toEqual({ success: false, reason: 'Keypair not found or not shared.' });
+            expect(result).toEqual({ success: false, reason: i18n.t('keypair.service.notFoundOrNotShared') });
         });
 
         it('returns failure when user tries to import their own keypair', async () => {
             const ownKp = { ...sharedKp, user_id: 'importer', share_password_hash: 'salt:hash' };
             queueQueryResults([ownKp]);
             const result = await keypairService.importKeypair('importer', 'shared-id', 'pass', null);
-            expect(result).toEqual({ success: false, reason: 'You cannot import your own keypair.' });
+            expect(result).toEqual({ success: false, reason: i18n.t('keypair.service.cannotImportOwn') });
         });
 
         it('returns failure when password is incorrect', async () => {
@@ -278,7 +279,7 @@ describe('KeypairService', () => {
             const kpWithHash = { ...sharedKp, share_password_hash: correctHash };
             queueQueryResults([kpWithHash]);
             const result = await keypairService.importKeypair('importer', 'shared-id', 'wrong-pass', null);
-            expect(result).toEqual({ success: false, reason: 'Incorrect password.' });
+            expect(result).toEqual({ success: false, reason: i18n.t('keypair.service.incorrectPassword') });
         });
 
         it('imports successfully with a correct password', async () => {
@@ -323,7 +324,7 @@ describe('KeypairService', () => {
             queueQueryResults([kpWithHash], dupErr);
             const result = await keypairService.importKeypair('importer', 'shared-id', 'correct', null);
             expect(result.success).toBe(false);
-            expect(result.reason).toMatch(/already have a keypair named/);
+            expect(result.reason).toBe(i18n.t('keypair.service.importNameConflict', { name: 'imported-shared-i' }));
         });
     });
 

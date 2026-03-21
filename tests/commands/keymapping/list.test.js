@@ -6,6 +6,7 @@ jest.mock('../../../utils/factory/EmbedBuilderFactory');
 const keymappingService   = require('../../../database/management/services/keymappingService');
 const embedBuilderFactory = require('../../../utils/factory/EmbedBuilderFactory');
 const { makeInteraction, makeEmbed } = require('../../helpers/commandHelpers');
+const i18n    = require('../../../utils/services/I18nService');
 const command = require('../../../commands/keymapping/list');
 
 let mockEmbed;
@@ -23,7 +24,7 @@ describe('keymapping list', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('no keymappings'));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('keymapping.list.empty'));
     });
 
     it('lists keymappings', async () => {
@@ -35,7 +36,7 @@ describe('keymapping list', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setTitle).toHaveBeenCalledWith('Your Keymappings');
+        expect(mockEmbed.setTitle).toHaveBeenCalledWith(i18n.t('keymapping.list.title'));
         expect(mockEmbed.addFields).toHaveBeenCalledWith([
             { name: 'alice', value: 'uuid-1' },
             { name: 'bob',   value: 'uuid-2' },

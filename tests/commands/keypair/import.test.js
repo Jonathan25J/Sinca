@@ -9,6 +9,7 @@ jest.mock('../../../utils/provisioning/ConstantProvisioning', () => ({
 const keypairService      = require('../../../database/management/services/keypairService');
 const embedBuilderFactory = require('../../../utils/factory/EmbedBuilderFactory');
 const { makeInteraction, makeEmbed } = require('../../helpers/commandHelpers');
+const i18n    = require('../../../utils/services/I18nService');
 const command = require('../../../commands/keypair/import');
 
 let mockEmbed;
@@ -30,7 +31,7 @@ describe('keypair import', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith('Invalid keypair ID format.');
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('common.errors.invalidKeypairIdFormat'));
         expect(keypairService.importKeypair).not.toHaveBeenCalled();
     });
 
@@ -46,7 +47,7 @@ describe('keypair import', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setTitle).toHaveBeenCalledWith('Keypair Imported');
+        expect(mockEmbed.setTitle).toHaveBeenCalledWith(i18n.t('keypair.import.title'));
     });
 
     it('shows failure reason', async () => {
@@ -57,11 +58,11 @@ describe('keypair import', () => {
             if (key === 'password') return 'wrongpass';
             return null;
         });
-        keypairService.importKeypair = jest.fn().mockResolvedValue({ success: false, reason: 'Invalid password.' });
+        keypairService.importKeypair = jest.fn().mockResolvedValue({ success: false, reason: i18n.t('keypair.service.incorrectPassword') });
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith('Invalid password.');
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('keypair.service.incorrectPassword'));
     });
 
     it('imports with a custom name', async () => {

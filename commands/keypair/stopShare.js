@@ -2,6 +2,7 @@ const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const keypairService     = require('../../database/management/services/keypairService');
 const embedBuilderFactory          = require('../../utils/factory/EmbedBuilderFactory');
 const commandValidationHelper  = require('../../utils/helpers/CommandValidationHelper');
+const i18n               = require('../../utils/services/I18nService');
 
 
 module.exports = {
@@ -38,7 +39,7 @@ module.exports = {
         const result = await keypairService.stopShareKeypair(userId, { name, id });
         return interaction.editReply({
             embeds: [embedBuilderFactory.create().setDescription(
-                result.success ? 'Keypair is no longer shared.' : result.reason,
+                result.success ? i18n.t('keypair.stopShare.success') : result.reason,
             )],
         });
     },

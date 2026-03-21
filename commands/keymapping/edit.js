@@ -1,6 +1,7 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const keymappingService   = require('../../database/management/services/keymappingService');
 const embedBuilderFactory = require('../../utils/factory/EmbedBuilderFactory');
+const i18n                = require('../../utils/services/I18nService');
 
 module.exports = {
     /* Stryker disable all */
@@ -40,9 +41,9 @@ module.exports = {
 
         return interaction.editReply({
             embeds: [embedBuilderFactory.create()
-                .setTitle('Keymapping Renamed')
+                .setTitle(i18n.t('keymapping.edit.title'))
                 .addFields(
-                    { name: 'New name', value: newName, inline: true },
+                    { name: i18n.t('common.fields.newName'), value: newName, inline: true },
                 )],
         });
     },

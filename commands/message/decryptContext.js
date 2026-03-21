@@ -14,6 +14,7 @@ const cryptoService            = require('../../utils/services/CryptoService');
 const embedBuilderFactory             = require('../../utils/factory/EmbedBuilderFactory');
 const logger                = require('../../logger');
 const messageContextHelper  = require('../../utils/helpers/MessageContextHelper');
+const i18n                  = require('../../utils/services/I18nService');
 
 /** Prefix used in modal custom IDs so interactionCreate can route them here. */
 const MODAL_PREFIX = 'sinca-decrypt';
@@ -38,7 +39,7 @@ module.exports = {
         const embed = interaction.targetMessage.embeds?.[0];
         if (!embed?.description) {
             return interaction.reply({
-                embeds: [embedBuilderFactory.create().setDescription('This message does not contain an encrypted payload.')],
+                embeds: [embedBuilderFactory.create().setDescription(i18n.t('message.decrypt.noPayload'))],
                 flags: MessageFlags.Ephemeral,
             });
         }
@@ -48,7 +49,7 @@ module.exports = {
             parsed = cryptoService.deserializePayload(extractPayload(embed.description));
         } catch {
             return interaction.reply({
-                embeds: [embedBuilderFactory.create().setDescription('This message does not contain a valid Sinca encrypted payload.')],
+                embeds: [embedBuilderFactory.create().setDescription(i18n.t('message.decrypt.invalidPayload'))],
                 flags: MessageFlags.Ephemeral,
             });
         }
@@ -85,7 +86,7 @@ module.exports = {
         const embed = targetMessage.embeds?.[0];
         if (!embed?.description) {
             return interaction.editReply({
-                embeds: [embedBuilderFactory.create().setDescription('The original message no longer contains an encrypted payload.')],
+                embeds: [embedBuilderFactory.create().setDescription(i18n.t('message.decrypt.payloadGone'))],
             });
         }
 
@@ -94,7 +95,7 @@ module.exports = {
             parsed = cryptoService.deserializePayload(extractPayload(embed.description));
         } catch {
             return interaction.editReply({
-                embeds: [embedBuilderFactory.create().setDescription('Invalid encrypted message format.')],
+                embeds: [embedBuilderFactory.create().setDescription(i18n.t('common.errors.invalidEncryptedFormat'))],
             });
         }
 
@@ -115,26 +116,26 @@ module.exports = {
 
         if (!isRecipient && !isSender) {
             return interaction.editReply({
-                embeds: [embedBuilderFactory.create().setDescription(`This message was not encrypted for the \`${keypairName}\` keypair.`)],
+                embeds: [embedBuilderFactory.create().setDescription(i18n.t('message.decrypt.notEncryptedFor', { name: keypairName }))],
             });
         }
 
         const otherKp = isRecipient ? senderKp : recipientKp; // Maybe removed in the future
         if (!otherKp) {
             return interaction.editReply({
-                embeds: [embedBuilderFactory.create().setDescription("The other party's keypair no longer exists.")],
+                embeds: [embedBuilderFactory.create().setDescription(i18n.t('message.decrypt.otherPartyMissing'))],
             });
         }
 
         try {
             const plaintext = cryptoService.decryptMessage(parsed, ownKp.private_key_enc, !isRecipient, senderKp.signing_public_key);
             return interaction.editReply({
-                embeds: [embedBuilderFactory.create().setTitle('Decrypted Message').setDescription(plaintext)],
+                embeds: [embedBuilderFactory.create().setTitle(i18n.t('message.decrypt.title')).setDescription(plaintext)],
             });
         } catch {
             return interaction.editReply({
                 embeds: [embedBuilderFactory.create().setDescription(
-                    'Decryption failed. The message may have been tampered with or the wrong keypair was used.',
+                    i18n.t('message.decrypt.failed'),
                 )],
             });
         }
@@ -144,14 +145,14 @@ module.exports = {
 function buildDecryptModal(channelId, messageId) {
     const keypairInput = new TextInputBuilder()
         .setCustomId('keypair')
-        .setLabel('Your keypair name (leave blank for default)')
+        .setLabel(i18n.t('message.decryptModal.keypairLabel'))
         .setStyle(TextInputStyle.Short)
         .setRequired(false)
-        .setPlaceholder('default');
+        .setPlaceholder(i18n.t('message.decryptModal.keypairPlaceholder'));
 
     return new ModalBuilder()
         .setCustomId(`${MODAL_PREFIX}:${channelId}:${messageId}`)
-        .setTitle('Decrypt Message')
+        .setTitle(i18n.t('message.decryptModal.title'))
         .addComponents(new ActionRowBuilder().addComponents(keypairInput));
 }
 
@@ -169,7 +170,7 @@ async function autoDecryptMessage(interaction, parsed) {
     const ownKp = await keypairService.findKeypairForPayload(userId, parsed.s, parsed.r);
     if (!ownKp) {
         return interaction.editReply({
-            embeds: [embedBuilderFactory.create().setDescription('No keypair found that can decrypt this message.')],
+            embeds: [embedBuilderFactory.create().setDescription(i18n.t('message.decrypt.noMatchingKeypair'))],
         });
     }
 
@@ -177,7 +178,7 @@ async function autoDecryptMessage(interaction, parsed) {
     const otherKp   = await keypairService.getKeypairById(otherKpId);
     if (!otherKp) {
         return interaction.editReply({
-            embeds: [embedBuilderFactory.create().setDescription("The other party's keypair no longer exists.")],
+            embeds: [embedBuilderFactory.create().setDescription(i18n.t('message.decrypt.otherPartyMissing'))],
         });
     }
 
@@ -188,19 +189,19 @@ async function autoDecryptMessage(interaction, parsed) {
         : await keypairService.getKeypairById(parsed.s);
     if (!senderKp) {
         return interaction.editReply({
-            embeds: [embedBuilderFactory.create().setDescription("The sender's keypair no longer exists.")],
+            embeds: [embedBuilderFactory.create().setDescription(i18n.t('message.decrypt.senderKeypairMissing'))],
         });
     }
 
     try {
         const plaintext = cryptoService.decryptMessage(parsed, ownKp.private_key_enc, !ownKp.is_recipient, senderKp.signing_public_key);
         return interaction.editReply({
-            embeds: [embedBuilderFactory.create().setTitle('Decrypted Message').setDescription(plaintext)],
+            embeds: [embedBuilderFactory.create().setTitle(i18n.t('message.decrypt.title')).setDescription(plaintext)],
         });
     } catch {
         return interaction.editReply({
             embeds: [embedBuilderFactory.create().setDescription(
-                'Decryption failed. The message may have been tampered with or the wrong keypair was used.',
+                i18n.t('message.decrypt.failed'),
             )],
         });
     }

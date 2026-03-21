@@ -2,6 +2,7 @@ const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const keypairService     = require('../../database/management/services/keypairService');
 const embedBuilderFactory          = require('../../utils/factory/EmbedBuilderFactory');
 const commandValidationHelper  = require('../../utils/helpers/CommandValidationHelper');
+const i18n               = require('../../utils/services/I18nService');
 
 
 module.exports = {
@@ -36,7 +37,7 @@ module.exports = {
         if (!await commandValidationHelper.validateNameOrId(interaction, name, id)) return;
 
         const result = await keypairService.removeKeypair(userId, { name, id });
-        return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(result.success ? 'Keypair removed.' : result.reason)] });
+        return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(result.success ? i18n.t('keypair.remove.success') : result.reason)] });
     },
 };
 

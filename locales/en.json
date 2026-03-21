@@ -1,0 +1,164 @@
+{
+    "common": {
+        "unknownSubcommand": "Unknown subcommand.",
+        "commandError": "There was an error while executing this command!",
+        "enabled": "enabled",
+        "disabled": "disabled",
+        "yes": "Yes",
+        "no": "No",
+        "fields": {
+            "name": "Name",
+            "id": "ID",
+            "newName": "New name",
+            "keypairId": "Keypair ID",
+            "channel": "Channel",
+            "senderKeypair": "Sender keypair",
+            "receiverKeypair": "Receiver keypair",
+            "default": "Default",
+            "publicKey": "Public Key",
+            "privateKey": "Private Key"
+        },
+        "errors": {
+            "invalidKeypairIdFormat": "Invalid keypair ID format.",
+            "keypairNotFoundById": "No keypair found with ID `{{id}}`.",
+            "keypairNotFoundByName": "You don't have a keypair named `{{name}}`.",
+            "keymappingNotFoundByName": "No keymapping named `{{name}}` found.",
+            "channelmappingNotFoundByName": "No channel mapping named `{{name}}` found.",
+            "cannotSetOwnReceiver": "You cannot set your own keypair as the receiver.",
+            "invalidEncryptedFormat": "Invalid encrypted message format.",
+            "messageFetchFailed": "Could not retrieve the original message. It may have been deleted."
+        }
+    },
+    "settings": {
+        "autoDecrypt": {
+            "title": "Settings Updated",
+            "description": "Auto-decrypt is now **{{status}}**."
+        }
+    },
+    "keypair": {
+        "create": {
+            "title": "Keypair Created",
+            "duplicateName": "You already have a keypair named `{{name}}`.",
+            "failed": "Failed to create keypair."
+        },
+        "edit": {
+            "title": "Keypair Renamed"
+        },
+        "list": {
+            "title": "Your Keypairs",
+            "empty": "You have no keypairs yet.",
+            "tagDefault": "default",
+            "tagDaily": "daily",
+            "tagShared": "shared"
+        },
+        "remove": {
+            "success": "Keypair removed."
+        },
+        "export": {
+            "title": "Export: {{name}}",
+            "notFound": "Keypair not found.",
+            "failed": "Failed to export keypair."
+        },
+        "import": {
+            "title": "Keypair Imported"
+        },
+        "share": {
+            "title": "Keypair Shared",
+            "description": "Your keypair is now shared. Others can import it using the ID below and the password you set.\n\n**ID:** `{{id}}`\n\n> Anyone with this ID and password will receive a full copy of your keypair, including the private key. Only share with people you trust."
+        },
+        "stopShare": {
+            "success": "Keypair is no longer shared."
+        },
+        "service": {
+            "notFound": "Keypair not found.",
+            "defaultCannotBe": "The default keypair cannot be {{action}}.",
+            "dailyCannotBe": "The daily keypair cannot be {{action}}.",
+            "reservedName": "\"{{name}}\" is a reserved keypair name.",
+            "duplicateName": "You already have a keypair named `{{name}}`.",
+            "notFoundOrNotShared": "Keypair not found or not shared.",
+            "cannotImportOwn": "You cannot import your own keypair.",
+            "incorrectPassword": "Incorrect password.",
+            "importNameConflict": "You already have a keypair named `{{name}}`. Provide a custom `name` to avoid the conflict."
+        }
+    },
+    "keymapping": {
+        "create": {
+            "title": "Keymapping Created",
+            "cannotMapOwn": "You cannot create a keymapping to your own keypair.",
+            "duplicateName": "You already have a keymapping named `{{name}}`.",
+            "failed": "Failed to create keymapping."
+        },
+        "edit": {
+            "title": "Keymapping Renamed"
+        },
+        "list": {
+            "title": "Your Keymappings",
+            "empty": "You have no keymappings yet. Use `/keymapping create` to add one."
+        },
+        "remove": {
+            "success": "Keymapping removed."
+        },
+        "service": {
+            "notFound": "Keymapping not found.",
+            "inUseByChannelMapping": "This keymapping is in use by a channel mapping and cannot be removed.",
+            "duplicateName": "You already have a keymapping named `{{name}}`."
+        }
+    },
+    "channelmapping": {
+        "create": {
+            "title": "Channel Mapping Created"
+        },
+        "edit": {
+            "cannotUnsetDefault": "You cannot unset the default. Set another channel mapping as default instead.",
+            "noFieldsProvided": "Provide at least one field to update: `new_name`, `sender`, `receiver`, `clear_receiver`, or `is_default`.",
+            "success": "Channel mapping updated."
+        },
+        "list": {
+            "title": "Your Channel Mappings",
+            "empty": "You have no channel mappings yet. Use `/channelmapping create` to add one.",
+            "sender": "Sender: {{name}}",
+            "receiver": "Receiver: {{id}}",
+            "receiverViaKeymapping": "Receiver: {{id}} (via keymapping {{name}})",
+            "receiverNone": "Receiver: none",
+            "defaultTag": " (default)"
+        },
+        "remove": {
+            "success": "Channel mapping removed."
+        },
+        "service": {
+            "duplicateName": "A channel mapping named `{{name}}` already exists.",
+            "nothingToUpdate": "Nothing to update."
+        }
+    },
+    "message": {
+        "encrypt": {
+            "noKeypairOrMapping": "No keypair provided and no channel mapping found for this channel. Use `/channelmapping create` to set one, or provide a `keypair` option.",
+            "senderKeypairMissing": "The channel mapping sender keypair no longer exists. Please update your channel mapping.",
+            "receiverKeypairMissing": "The channel mapping receiver keypair no longer exists. Please update your channel mapping.",
+            "noKeypairOrKeymapping": "No keypair ID or keymapping named `{{name}}` found.",
+            "cannotEncryptToSelf": "You cannot encrypt a message to your own keypair. Leave `target_keypair` empty to encrypt only for yourself.",
+            "failed": "Encryption failed.",
+            "selfEncryptFooter": "One way encrypted."
+        },
+        "decrypt": {
+            "title": "Decrypted Message",
+            "notEncryptedFor": "This message was not encrypted for the `{{name}}` keypair.",
+            "otherPartyMissing": "The other party's keypair no longer exists.",
+            "failed": "Decryption failed. The message may have been tampered with or the wrong keypair was used.",
+            "noPayload": "This message does not contain an encrypted payload.",
+            "invalidPayload": "This message does not contain a valid Sinca encrypted payload.",
+            "payloadGone": "The original message no longer contains an encrypted payload.",
+            "noMatchingKeypair": "No keypair found that can decrypt this message.",
+            "senderKeypairMissing": "The sender's keypair no longer exists."
+        },
+        "decryptModal": {
+            "title": "Decrypt Message",
+            "keypairLabel": "Your keypair name (leave blank for default)",
+            "keypairPlaceholder": "default"
+        }
+    },
+    "validation": {
+        "provideNameOrId": "Provide either a `name` or an `id`.",
+        "provideOnlyNameOrId": "Provide only one of `name` or `id`, not both."
+    }
+}

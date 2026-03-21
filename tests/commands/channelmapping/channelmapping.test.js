@@ -10,6 +10,7 @@ const removeCommand = require('../../../commands/channelmapping/remove');
 const listCommand   = require('../../../commands/channelmapping/list');
 const editCommand   = require('../../../commands/channelmapping/edit');
 const { makeInteraction } = require('../../helpers/commandHelpers');
+const i18n    = require('../../../utils/services/I18nService');
 const command = require('../../../commands/channelmapping/channelmapping');
 
 beforeEach(() => jest.clearAllMocks());
@@ -37,6 +38,6 @@ describe('channelmapping dispatcher', () => {
 
         await command.execute(interaction);
 
-        expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({ content: 'Unknown subcommand.' }));
+        expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({ content: i18n.t('common.unknownSubcommand') }));
     });
 });

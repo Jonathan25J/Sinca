@@ -17,6 +17,7 @@ const channelmappingService = require('../../../database/management/services/cha
 const cryptoService         = require('../../../utils/services/CryptoService');
 const embedBuilderFactory   = require('../../../utils/factory/EmbedBuilderFactory');
 const { makeInteraction, makeEmbed } = require('../../helpers/commandHelpers');
+const i18n    = require('../../../utils/services/I18nService');
 const command = require('../../../commands/message/encrypt');
 
 const SENDER_UUID    = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
@@ -98,7 +99,7 @@ describe('message encrypt', () => {
 
             await command.execute(interaction);
 
-            expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('No channel mapping named'));
+            expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('common.errors.channelmappingNotFoundByName', { name: 'mymap' }));
         });
     });
 
@@ -114,7 +115,7 @@ describe('message encrypt', () => {
 
             await command.execute(interaction);
 
-            expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining("don't have a keypair"));
+            expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('common.errors.keypairNotFoundByName', { name: 'badkey' }));
         });
 
         it('shows error when no keypair and no channel mapping', async () => {
@@ -127,7 +128,7 @@ describe('message encrypt', () => {
 
             await command.execute(interaction);
 
-            expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('No keypair provided'));
+            expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('message.encrypt.noKeypairOrMapping'));
         });
 
         it('shows error when recipient keypair not found by ID', async () => {
@@ -143,7 +144,7 @@ describe('message encrypt', () => {
 
             await command.execute(interaction);
 
-            expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('No keypair found with ID'));
+            expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('common.errors.keypairNotFoundById', { id: RECIPIENT_UUID }));
         });
 
         it('shows error when recipient is own keypair', async () => {
@@ -160,7 +161,7 @@ describe('message encrypt', () => {
 
             await command.execute(interaction);
 
-            expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('cannot encrypt a message to your own keypair'));
+            expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('message.encrypt.cannotEncryptToSelf'));
         });
 
         it('shows error when receiver keymapping not found', async () => {
@@ -176,7 +177,7 @@ describe('message encrypt', () => {
 
             await command.execute(interaction);
 
-            expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('No keypair ID or keymapping named'));
+            expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('message.encrypt.noKeypairOrKeymapping', { name: 'unknownmap' }));
         });
 
         it('shows error when encryption throws', async () => {
@@ -193,7 +194,7 @@ describe('message encrypt', () => {
 
             await command.execute(interaction);
 
-            expect(mockEmbed.setDescription).toHaveBeenCalledWith('Encryption failed.');
+            expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('message.encrypt.failed'));
         });
 
         it('shows error when channel mapping sender keypair no longer exists', async () => {
@@ -205,7 +206,7 @@ describe('message encrypt', () => {
 
             await command.execute(interaction);
 
-            expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('channel mapping sender keypair no longer exists'));
+            expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('message.encrypt.senderKeypairMissing'));
         });
 
         it('shows error when channel mapping receiver keypair no longer exists', async () => {
@@ -219,7 +220,7 @@ describe('message encrypt', () => {
 
             await command.execute(interaction);
 
-            expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('channel mapping receiver keypair no longer exists'));
+            expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('message.encrypt.receiverKeypairMissing'));
         });
     });
 
@@ -235,7 +236,7 @@ describe('message encrypt', () => {
 
             await command.execute(interaction);
 
-            expect(mockEmbed.setFooter).toHaveBeenCalledWith({ text: 'One way encrypted.' });
+            expect(mockEmbed.setFooter).toHaveBeenCalledWith({ text: i18n.t('message.encrypt.selfEncryptFooter') });
         });
 
         it('does NOT call setFooter when recipient keypair is provided', async () => {

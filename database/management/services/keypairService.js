@@ -4,6 +4,7 @@ const passwordService = require('./passwordService');
 const userService = require('./userService');
 const logger          = require('../../../logger');
 const constantProvisioning       = require('../../../utils/provisioning/ConstantProvisioning');
+const i18n            = require('../../../utils/services/I18nService');
 
 class KeypairService {
 
@@ -122,9 +123,9 @@ class KeypairService {
      */
     async _guardMutableKeypair(client, userId, { name, id }, action) {
         const kp = await this._findUserKeypair(client, userId, { name, id });
-        if (!kp)           return { success: false, reason: 'Keypair not found.' };
-        if (kp.is_default) return { success: false, reason: `The default keypair cannot be ${action}.` };
-        if (kp.is_daily)   return { success: false, reason: `The daily keypair cannot be ${action}.` };
+        if (!kp)           return { success: false, reason: i18n.t('keypair.service.notFound') };
+        if (kp.is_default) return { success: false, reason: i18n.t('keypair.service.defaultCannotBe', { action }) };
+        if (kp.is_daily)   return { success: false, reason: i18n.t('keypair.service.dailyCannotBe', { action }) };
         return { success: true, keypair: kp };
     }
 
@@ -142,7 +143,9 @@ class KeypairService {
      */
     async createKeypair(userId, name) {
         if (constantProvisioning.RESERVED_NAMES.has(name.toLowerCase())) {
-            throw new Error(`"${name}" is a reserved keypair name.`);
+            const error = new Error(i18n.t('keypair.service.reservedName', { name }));
+            error.code = 'RESERVED_NAME';
+            throw error;
         }
         const kp = cryptoService.generateKeypair();
         return dbm.withClient(async (client) => {
@@ -238,7 +241,7 @@ class KeypairService {
      */
     async renameKeypair(userId, { name, id }, newName) {
         if (constantProvisioning.RESERVED_NAMES.has(newName.toLowerCase())) {
-            return { success: false, reason: `"${newName}" is a reserved keypair name.` };
+            return { success: false, reason: i18n.t('keypair.service.reservedName', { name: newName }) };
         }
         return dbm.withClient(async (client) => {
             const mutabilityCheck = await this._guardMutableKeypair(client, userId, { name, id }, 'renamed');
@@ -251,7 +254,7 @@ class KeypairService {
                 );
             } catch (err) {
                 if (err.code === '23505') {
-                    return { success: false, reason: `You already have a keypair named \`${newName}\`.` };
+                    return { success: false, reason: i18n.t('keypair.service.duplicateName', { name: newName }) };
                 }
                 throw err;
             }
@@ -297,7 +300,7 @@ class KeypairService {
     async stopShareKeypair(userId, { name, id }) {
         return dbm.withClient(async (client) => {
             const kp = await this._findUserKeypair(client, userId, { name, id });
-            if (!kp) return { success: false, reason: 'Keypair not found.' };
+            if (!kp) return { success: false, reason: i18n.t('keypair.service.notFound') };
             await dbm.executeQuery(
                 client,
                 'UPDATE keypair SET is_shared = FALSE, share_password_hash = NULL WHERE id = $1',
@@ -327,13 +330,13 @@ class KeypairService {
                  FROM keypair WHERE id = $1 AND is_shared = TRUE`,
                 [keypairId],
             );
-            if (!rows.length) return { success: false, reason: 'Keypair not found or not shared.' };
+            if (!rows.length) return { success: false, reason: i18n.t('keypair.service.notFoundOrNotShared') };
             const kp = rows[0];
             if (kp.user_id === importingUserId) {
-                return { success: false, reason: 'You cannot import your own keypair.' };
+                return { success: false, reason: i18n.t('keypair.service.cannotImportOwn') };
             }
             if (!passwordService.verifyPassword(password, kp.share_password_hash)) {
-                return { success: false, reason: 'Incorrect password.' };
+                return { success: false, reason: i18n.t('keypair.service.incorrectPassword') };
             }
             const importName = customName ?? `imported-${keypairId.slice(0, 8)}`;
             try {
@@ -346,7 +349,7 @@ class KeypairService {
                 return { success: true, id: newRows[0].id, name: importName };
             } catch (err) {
                 if (err.code === '23505') {
-                    return { success: false, reason: `You already have a keypair named \`${importName}\`. Provide a custom \`name\` to avoid the conflict.` };
+                    return { success: false, reason: i18n.t('keypair.service.importNameConflict', { name: importName }) };
                 }
                 throw err;
             }

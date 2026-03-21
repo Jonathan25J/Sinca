@@ -2,6 +2,7 @@ const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const keypairService     = require('../../database/management/services/keypairService');
 const embedBuilderFactory          = require('../../utils/factory/EmbedBuilderFactory');
 const commandValidationHelper  = require('../../utils/helpers/CommandValidationHelper');
+const i18n               = require('../../utils/services/I18nService');
 
 
 module.exports = {
@@ -50,13 +51,8 @@ module.exports = {
 
         return interaction.editReply({
             embeds: [embedBuilderFactory.create()
-                .setTitle('Keypair Shared')
-                .setDescription(
-                    `Your keypair is now shared. Others can import it using the ID below and the password you set.\n\n` +
-                    `**ID:** \`${result.id}\`\n\n` +
-                    `> Anyone with this ID and password will receive a full copy of your keypair, ` +
-                    `including the private key. Only share with people you trust.`,
-                )],
+                .setTitle(i18n.t('keypair.share.title'))
+                .setDescription(i18n.t('keypair.share.description', { id: result.id }))],
         });
     },
 };

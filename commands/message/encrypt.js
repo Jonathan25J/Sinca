@@ -6,6 +6,7 @@ const cryptoService           = require('../../utils/services/CryptoService');
 const embedBuilderFactory     = require('../../utils/factory/EmbedBuilderFactory');
 const logger                  = require('../../logger');
 const constantProvisioning    = require('../../utils/provisioning/ConstantProvisioning');
+const i18n                    = require('../../utils/services/I18nService');
 
 module.exports = {
     /* Stryker disable all */
@@ -67,7 +68,7 @@ module.exports = {
             payload = buildEncryptedPayload(senderKp, recipientKp, content);
         } catch (err) {
             logger.error('encryptMessage failed:', err);
-            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('Encryption failed.')] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('message.encrypt.failed'))] });
         }
 
         await interaction.deleteReply();
@@ -85,7 +86,7 @@ async function resolveChannelMapping(interaction, userId, channelmappingInput, k
     if (channelmappingInput !== null) {
         const mapping = await channelmappingService.getChannelMappingByName(userId, channelmappingInput);
         if (!mapping) {
-            await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(`No channel mapping named \`${channelmappingInput}\` found.`)] });
+            await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('common.errors.channelmappingNotFoundByName', { name: channelmappingInput }))] });
             return false;
         }
         return mapping;
@@ -105,12 +106,12 @@ async function resolveSenderKp(interaction, userId, keypairInput, channelMapping
         return resolveSenderKeypair(interaction, userId, keypairInput);
     }
     if (!channelMapping) {
-        await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('No keypair provided and no channel mapping found for this channel. Use `/channelmapping create` to set one, or provide a `keypair` option.')] });
+        await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('message.encrypt.noKeypairOrMapping'))] });
         return null;
     }
     const kp = await keypairService.getKeypairById(channelMapping.sender_keypair_id);
     if (!kp || kp.user_id !== userId) {
-        await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('The channel mapping sender keypair no longer exists. Please update your channel mapping.')] });
+        await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('message.encrypt.senderKeypairMissing'))] });
         return null;
     }
     return kp;
@@ -127,7 +128,7 @@ async function resolveRecipientKp(interaction, userId, senderKp, receiverInput, 
     if (channelMapping?.receiver_keypair_id) {
         const recipientKp = await keypairService.getKeypairById(channelMapping.receiver_keypair_id);
         if (!recipientKp) {
-            await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('The channel mapping receiver keypair no longer exists. Please update your channel mapping.')] });
+            await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('message.encrypt.receiverKeypairMissing'))] });
             return null;
         }
         return { kp: recipientKp, isSelfEncrypt: false };
@@ -142,7 +143,7 @@ async function resolveRecipientKp(interaction, userId, senderKp, receiverInput, 
 async function resolveSenderKeypair(interaction, userId, keypairName) {
     const senderKp = await keypairService.getKeypairByName(userId, keypairName);
     if (!senderKp) {
-        await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(`You don't have a keypair named \`${keypairName}\`.`)] });
+        await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('common.errors.keypairNotFoundByName', { name: keypairName }))] });
         return null;
     }
     return senderKp;
@@ -153,7 +154,7 @@ async function resolveTargetKeypairId(interaction, userId, targetValue) {
 
     const mapping = await keymappingService.getKeymappingByName(userId, targetValue);
     if (!mapping) {
-        await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(`No keypair ID or keymapping named \`${targetValue}\` found.`)] });
+        await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('message.encrypt.noKeypairOrKeymapping', { name: targetValue }))] });
         return null;
     }
     return mapping.keypair_id;
@@ -169,11 +170,11 @@ async function resolveRecipientKeypair(interaction, userId, senderKp, targetValu
 
     const recipientKp = await keypairService.getKeypairById(keypairId);
     if (!recipientKp) {
-        await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(`No keypair found with ID \`${keypairId}\`.`)] });
+        await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('common.errors.keypairNotFoundById', { id: keypairId }))] });
         return null;
     }
     if (recipientKp.user_id === userId) {
-        await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('You cannot encrypt a message to your own keypair. Leave `target_keypair` empty to encrypt only for yourself.')] });
+        await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('message.encrypt.cannotEncryptToSelf'))] });
         return null;
     }
     return { kp: recipientKp, isSelfEncrypt: false };
@@ -192,6 +193,6 @@ function buildReplyEmbed(user, mentionUser, payload, isSelfEncrypt) {
         .setAuthor({ name: user.displayName ?? user.username, iconURL: avatarURL })
         .setDescription(description);
 
-    if (isSelfEncrypt) embed.setFooter({ text: 'One way encrypted.' });
+    if (isSelfEncrypt) embed.setFooter({ text: i18n.t('message.encrypt.selfEncryptFooter') });
     return embed;
 }

@@ -25,6 +25,7 @@ logger.js                 # Shared Winston logger instance
 utils/
   services/
     CryptoService.js    # CryptoService singleton — ECDH key generation, AES-256-GCM encrypt/decrypt, payload serialization
+    I18nService.js      # I18nService singleton — loads locale JSON files, resolves dot-separated keys with {{placeholder}} replacement
   factory/
     EmbedBuilderFactory.js # EmbedBuilderFactory singleton — pre-colors every embed
   provisioning/
@@ -69,6 +70,8 @@ commands/
 events/
   ready.js              # Discord event handlers (one file per event)
   interactionCreate.js  # Routes interactions to handlers; runs provisioning middleware before dispatch
+locales/
+  en.json               # English locale — single source of truth for all user-facing messages
 database/
   management/
     databaseManagement.js # pg.Pool singleton, executeQuery, withClient, withTransaction HOFs
@@ -110,6 +113,7 @@ database/
 | `logger.js` | Shared singleton logger (Winston). All modules import this directly. |
 | `CryptoService.js` | Pure utility: ECDH P-256 keypair generation, ECIES hybrid message encryption (ephemeral keypair + dual wrapped session key for sender and recipient, providing forward secrecy), AES-256-GCM with AAD (ephemeral public key bound to all GCM operations), ECDSA-P256 sender authentication (signature over AAD stored in payload and verified on decrypt), sensitive buffer zeroing, private-key at-rest encryption via `KEY_ENCRYPTION_KEY`, and payload serialization (v4).
 | `EmbedBuilderFactory.js` | Singleton factory. `create()` returns a new `EmbedBuilder` pre-configured with the bot's default colour. |
+| `I18nService.js` | Singleton internationalization service. Loads locale JSON files from `locales/`, resolves dot-separated keys via `t(key, replacements)`, and supports `{{placeholder}}` token substitution. All user-facing strings are centralised in `locales/en.json`. `setLocale(locale)` switches the active language at runtime. |
 | `UserProvisioning.js` | Singleton called once per interaction in `interactionCreate.js`. Maintains an in-memory `Map<userId, dateString>` cache; on first call each calendar day it invokes `keypairService.provisionUserKeypairs(userId)` to ensure default and daily keypairs exist, then caches the result so subsequent interactions skip the database round-trip. |
 | `CommandValidationHelper.js` | Singleton exposing shared validation helpers for slash commands. `validateNameOrId(interaction, name, id)` checks mutual exclusivity, sends an error embed if invalid, and returns a boolean. |
 | `MessageContextHelper.js` | Shared singleton helper for context menu commands. `fetchTargetMessage` fetches the source message from a channel. `resolveKeypairByName` looks up a keypair by name and replies with an error embed on failure. |
@@ -155,6 +159,7 @@ database/
 - `utils/provisioning/UserProvisioning.js` depends on `keypairService.js` and is consumed only by `events/interactionCreate.js`.
 - `utils/helpers/CommandValidationHelper.js` depends on `utils/factory/EmbedBuilderFactory.js` and is consumed by keypair and keymapping subcommands that accept name/id options.
 - `utils/helpers/MessageContextHelper.js` depends on `utils/factory/EmbedBuilderFactory.js` and `keypairService.js`; consumed by `decryptContext.js`.
+- `utils/services/I18nService.js` is consumed by all command modules, database services, and helpers for user-facing strings. Loads `locales/en.json` by default.
 - `index.js` dynamically imports everything under `commands/` and `events/` at startup.
 
 ### External

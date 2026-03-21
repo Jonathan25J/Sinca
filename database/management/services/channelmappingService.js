@@ -1,4 +1,5 @@
-const dbm = require('../databaseManagement');
+const dbm  = require('../databaseManagement');
+const i18n = require('../../../utils/services/I18nService');
 
 /**
  * ChannelmappingService manages per-channel keypair configurations.
@@ -40,7 +41,7 @@ class ChannelmappingService {
                 return { success: true, id: rows[0].id, isDefault };
             } catch (err) {
                 if (err.code === '23505') {
-                    return { success: false, reason: `A channel mapping named \`${name}\` already exists.` };
+                    return { success: false, reason: i18n.t('channelmapping.service.duplicateName', { name }) };
                 }
                 throw err;
             }
@@ -130,7 +131,7 @@ class ChannelmappingService {
                 'SELECT id, channel_id, is_default FROM channelmapping WHERE user_id = $1 AND name = $2',
                 [userId, name],
             );
-            if (!rows.length) return { success: false, reason: `No channel mapping named \`${name}\` found.` };
+            if (!rows.length) return { success: false, reason: i18n.t('common.errors.channelmappingNotFoundByName', { name }) };
 
             const mapping = rows[0];
             await dbm.executeQuery(client, 'DELETE FROM channelmapping WHERE id = $1', [mapping.id]);
@@ -173,7 +174,7 @@ class ChannelmappingService {
                 'SELECT id, channel_id, is_default FROM channelmapping WHERE user_id = $1 AND name = $2',
                 [userId, name],
             );
-            if (!existing.length) return { success: false, reason: `No channel mapping named \`${name}\` found.` };
+            if (!existing.length) return { success: false, reason: i18n.t('common.errors.channelmappingNotFoundByName', { name }) };
 
             const setClauses = [];
             const params     = [];
@@ -207,7 +208,7 @@ class ChannelmappingService {
                 params.push(true);
             }
 
-            if (!setClauses.length) return { success: false, reason: 'Nothing to update.' };
+            if (!setClauses.length) return { success: false, reason: i18n.t('channelmapping.service.nothingToUpdate') };
 
             params.push(existing[0].id);
             try {
@@ -218,7 +219,7 @@ class ChannelmappingService {
                 );
             } catch (err) {
                 if (err.code === '23505') {
-                    return { success: false, reason: `A channel mapping named \`${newName}\` already exists.` };
+                    return { success: false, reason: i18n.t('channelmapping.service.duplicateName', { name: newName }) };
                 }
                 throw err;
             }

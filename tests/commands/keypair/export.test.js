@@ -11,6 +11,7 @@ const cryptoService            = require('../../../utils/services/CryptoService'
 const embedBuilderFactory      = require('../../../utils/factory/EmbedBuilderFactory');
 const commandValidationHelper  = require('../../../utils/helpers/CommandValidationHelper');
 const { makeInteraction, makeEmbed } = require('../../helpers/commandHelpers');
+const i18n    = require('../../../utils/services/I18nService');
 const command = require('../../../commands/keypair/export');
 
 let mockEmbed;
@@ -40,7 +41,7 @@ describe('keypair export', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith('Keypair not found.');
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('keypair.export.notFound'));
     });
 
     it('exports keypair successfully', async () => {
@@ -60,7 +61,7 @@ describe('keypair export', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setTitle).toHaveBeenCalledWith('Export: mykey');
+        expect(mockEmbed.setTitle).toHaveBeenCalledWith(i18n.t('keypair.export.title', { name: 'mykey' }));
         expect(mockEmbed.addFields).toHaveBeenCalled();
     });
 
@@ -76,7 +77,7 @@ describe('keypair export', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith('Failed to export keypair.');
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('keypair.export.failed'));
     });
 
     it('exports keypair by id', async () => {
@@ -96,6 +97,6 @@ describe('keypair export', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setTitle).toHaveBeenCalledWith('Export: mykey');
+        expect(mockEmbed.setTitle).toHaveBeenCalledWith(i18n.t('keypair.export.title', { name: 'mykey' }));
     });
 });

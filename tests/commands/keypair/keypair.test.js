@@ -18,6 +18,7 @@ const importCommand    = require('../../../commands/keypair/import');
 const stopShareCommand = require('../../../commands/keypair/stopShare');
 const exportCommand    = require('../../../commands/keypair/export');
 const { makeInteraction } = require('../../helpers/commandHelpers');
+const i18n    = require('../../../utils/services/I18nService');
 const command = require('../../../commands/keypair/keypair');
 
 beforeEach(() => jest.clearAllMocks());
@@ -49,6 +50,6 @@ describe('keypair dispatcher', () => {
 
         await command.execute(interaction);
 
-        expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({ content: 'Unknown subcommand.' }));
+        expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({ content: i18n.t('common.unknownSubcommand') }));
     });
 });

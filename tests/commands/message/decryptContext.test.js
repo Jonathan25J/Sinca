@@ -14,6 +14,7 @@ const cryptoService         = require('../../../utils/services/CryptoService');
 const embedBuilderFactory   = require('../../../utils/factory/EmbedBuilderFactory');
 const messageContextHelper  = require('../../../utils/helpers/MessageContextHelper');
 const { makeInteraction, makeEmbed } = require('../../helpers/commandHelpers');
+const i18n    = require('../../../utils/services/I18nService');
 const command = require('../../../commands/message/decryptContext');
 
 const SENDER_UUID    = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
@@ -40,13 +41,13 @@ describe('message decryptContext execute', () => {
         const interaction = makeInteraction({ targetMessage: { embeds: [] } });
         await command.execute(interaction);
         expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({ flags: 64 }));
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('does not contain an encrypted payload'));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('message.decrypt.noPayload'));
     });
 
     it('replies with error when embed description is null', async () => {
         const interaction = makeInteraction({ targetMessage: { embeds: [{ description: null }] } });
         await command.execute(interaction);
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('does not contain an encrypted payload'));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('message.decrypt.noPayload'));
     });
 
     it('replies with error for invalid payload in embed', async () => {
@@ -55,7 +56,7 @@ describe('message decryptContext execute', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('does not contain a valid Sinca'));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('message.decrypt.invalidPayload'));
     });
 
     it('shows modal when auto-decrypt is disabled', async () => {
@@ -87,7 +88,7 @@ describe('message decryptContext execute', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setTitle).toHaveBeenCalledWith('Decrypted Message');
+        expect(mockEmbed.setTitle).toHaveBeenCalledWith(i18n.t('message.decrypt.title'));
     });
 
     it('auto-decrypt shows error when no keypair found', async () => {
@@ -100,7 +101,7 @@ describe('message decryptContext execute', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('No keypair found'));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('message.decrypt.noMatchingKeypair'));
     });
 
     it('auto-decrypts when user is sender', async () => {
@@ -121,7 +122,7 @@ describe('message decryptContext execute', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setTitle).toHaveBeenCalledWith('Decrypted Message');
+        expect(mockEmbed.setTitle).toHaveBeenCalledWith(i18n.t('message.decrypt.title'));
         expect(mockEmbed.setDescription).toHaveBeenCalledWith('Sent by me!');
     });
 
@@ -140,7 +141,7 @@ describe('message decryptContext execute', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('Decryption failed'));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('message.decrypt.failed'));
     });
 });
 
@@ -161,7 +162,7 @@ describe('message decryptContext handleModal', () => {
 
         await command.handleModal(interaction, ['chan-1', 'msg-1']);
 
-        expect(mockEmbed.setTitle).toHaveBeenCalledWith('Decrypted Message');
+        expect(mockEmbed.setTitle).toHaveBeenCalledWith(i18n.t('message.decrypt.title'));
     });
 
     it('returns early when fetchTargetMessage fails', async () => {
@@ -181,7 +182,7 @@ describe('message decryptContext handleModal', () => {
 
         await command.handleModal(interaction, ['chan-1', 'msg-1']);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('no longer contains'));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('message.decrypt.payloadGone'));
     });
 
     it('shows not-for-keypair error', async () => {
@@ -199,7 +200,7 @@ describe('message decryptContext handleModal', () => {
 
         await command.handleModal(interaction, ['chan-1', 'msg-1']);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('was not encrypted for'));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('message.decrypt.notEncryptedFor', { name: 'mykey' }));
     });
 
     it('shows error when decryption throws in handleModal', async () => {
@@ -218,7 +219,7 @@ describe('message decryptContext handleModal', () => {
 
         await command.handleModal(interaction, ['chan-1', 'msg-1']);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('Decryption failed'));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('message.decrypt.failed'));
     });
 
     it('uses "default" keypair when modal name is empty', async () => {
@@ -251,13 +252,13 @@ describe('message decryptContext handleModal', () => {
 
         await command.handleModal(interaction, ['chan-1', 'msg-1']);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith('Invalid encrypted message format.');
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('common.errors.invalidEncryptedFormat'));
     });
 
     it('handles null embeds via optional chaining without throwing', async () => {
         const interaction = makeInteraction({ targetMessage: { embeds: null, id: 'msg-1' } });
         await command.execute(interaction);
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('does not contain an encrypted payload'));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('message.decrypt.noPayload'));
     });
 
     it('auto-decrypt shows "other party keypair no longer exists" when getKeypairById returns null for otherKp', async () => {
@@ -272,7 +273,7 @@ describe('message decryptContext handleModal', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining("other party's keypair no longer exists"));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('message.decrypt.otherPartyMissing'));
     });
 
     it('auto-decrypt shows "sender keypair no longer exists" when ownKp is sender and senderKp lookup returns null', async () => {
@@ -291,7 +292,7 @@ describe('message decryptContext handleModal', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining("sender's keypair no longer exists"));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('message.decrypt.senderKeypairMissing'));
     });
 
 });
@@ -328,7 +329,7 @@ describe('message decryptContext handleModal — isRecipient/isSender conditions
 
         await command.handleModal(interaction, ['ch', 'msg']);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('no longer contains'));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('message.decrypt.payloadGone'));
     });
 
     it('is recipient via ownKp.share_id === parsed.r (second isRecipient condition)', async () => {
@@ -347,7 +348,7 @@ describe('message decryptContext handleModal — isRecipient/isSender conditions
 
         await command.handleModal(interaction, ['ch', 'msg']);
 
-        expect(mockEmbed.setTitle).toHaveBeenCalledWith('Decrypted Message');
+        expect(mockEmbed.setTitle).toHaveBeenCalledWith(i18n.t('message.decrypt.title'));
     });
 
     it('is recipient via recipientKp.share_id === ownKp.id (third isRecipient condition)', async () => {
@@ -368,7 +369,7 @@ describe('message decryptContext handleModal — isRecipient/isSender conditions
 
         await command.handleModal(interaction, ['ch', 'msg']);
 
-        expect(mockEmbed.setTitle).toHaveBeenCalledWith('Decrypted Message');
+        expect(mockEmbed.setTitle).toHaveBeenCalledWith(i18n.t('message.decrypt.title'));
     });
 
     it('is sender via senderKp.share_id === ownKp.id (third isSender condition)', async () => {
@@ -389,7 +390,7 @@ describe('message decryptContext handleModal — isRecipient/isSender conditions
 
         await command.handleModal(interaction, ['ch', 'msg']);
 
-        expect(mockEmbed.setTitle).toHaveBeenCalledWith('Decrypted Message');
+        expect(mockEmbed.setTitle).toHaveBeenCalledWith(i18n.t('message.decrypt.title'));
     });
 
     it('calls decryptMessage with true as third arg when user is sender (not recipient)', async () => {
@@ -426,7 +427,7 @@ describe('message decryptContext handleModal — isRecipient/isSender conditions
 
         await command.handleModal(interaction, ['ch', 'msg']);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('was not encrypted for'));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('message.decrypt.notEncryptedFor', { name: 'mykey' }));
     });
 
     it('is NOT sender when ownKp.share_id is truthy but does not match parsed.s', async () => {
@@ -444,7 +445,7 @@ describe('message decryptContext handleModal — isRecipient/isSender conditions
 
         await command.handleModal(interaction, ['ch', 'msg']);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('was not encrypted for'));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('message.decrypt.notEncryptedFor', { name: 'mykey' }));
     });
 
     it('handles null recipientKp via optional chaining without throwing', async () => {
@@ -460,7 +461,7 @@ describe('message decryptContext handleModal — isRecipient/isSender conditions
 
         await command.handleModal(interaction, ['ch', 'msg']);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('was not encrypted for'));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('message.decrypt.notEncryptedFor', { name: 'mykey' }));
     });
 });
 

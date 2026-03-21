@@ -6,6 +6,7 @@ jest.mock('../../../utils/factory/EmbedBuilderFactory');
 const keypairService      = require('../../../database/management/services/keypairService');
 const embedBuilderFactory = require('../../../utils/factory/EmbedBuilderFactory');
 const { makeInteraction, makeEmbed } = require('../../helpers/commandHelpers');
+const i18n    = require('../../../utils/services/I18nService');
 const command = require('../../../commands/keypair/list');
 
 let mockEmbed;
@@ -24,7 +25,7 @@ describe('keypair list', () => {
         await command.execute(interaction);
 
         expect(interaction.deferReply).toHaveBeenCalledWith({ flags: 64 });
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith('You have no keypairs yet.');
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('keypair.list.empty'));
     });
 
     it('lists keypairs without tags', async () => {
@@ -35,7 +36,7 @@ describe('keypair list', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setTitle).toHaveBeenCalledWith('Your Keypairs');
+        expect(mockEmbed.setTitle).toHaveBeenCalledWith(i18n.t('keypair.list.title'));
         expect(mockEmbed.addFields).toHaveBeenCalledWith([{ name: 'mykey', value: 'uuid-1' }]);
     });
 
@@ -50,8 +51,8 @@ describe('keypair list', () => {
         await command.execute(interaction);
 
         expect(mockEmbed.addFields).toHaveBeenCalledWith([
-            { name: 'kp1  (default)', value: 'uuid-1' },
-            { name: 'kp2  (daily)',   value: 'uuid-2' },
+            { name: `kp1  (${i18n.t('keypair.list.tagDefault')})`, value: 'uuid-1' },
+            { name: `kp2  (${i18n.t('keypair.list.tagDaily')})`,   value: 'uuid-2' },
             { name: 'kp3',            value: 'uuid-3' },
         ]);
     });

@@ -4,6 +4,7 @@ jest.mock('../../../commands/settings/autoDecrypt', () => ({ data: {}, execute: 
 
 const autoDecryptCommand = require('../../../commands/settings/autoDecrypt');
 const { makeInteraction } = require('../../helpers/commandHelpers');
+const i18n    = require('../../../utils/services/I18nService');
 const command = require('../../../commands/settings/settings');
 
 beforeEach(() => jest.clearAllMocks());
@@ -24,6 +25,6 @@ describe('settings dispatcher', () => {
 
         await command.execute(interaction);
 
-        expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({ content: 'Unknown subcommand.' }));
+        expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({ content: i18n.t('common.unknownSubcommand') }));
     });
 });

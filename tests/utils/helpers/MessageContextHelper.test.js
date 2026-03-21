@@ -12,6 +12,7 @@ jest.mock('../../../database/management/services/keypairService', () => ({
 
 const messageContextHelper = require('../../../utils/helpers/MessageContextHelper');
 const keypairService = require('../../../database/management/services/keypairService');
+const i18n = require('../../../utils/services/I18nService');
 
 function makeInteraction(channelMessages = {}) {
     return {
@@ -46,7 +47,7 @@ describe('MessageContextHelper', () => {
             expect(interaction.editReply).toHaveBeenCalledTimes(1);
             const callArg = interaction.editReply.mock.calls[0][0];
             expect(callArg.embeds[0].setDescription).toHaveBeenCalledWith(
-                'Could not retrieve the original message. It may have been deleted.',
+                i18n.t('common.errors.messageFetchFailed'),
             );
         });
 
@@ -83,7 +84,7 @@ describe('MessageContextHelper', () => {
             expect(interaction.editReply).toHaveBeenCalledTimes(1);
             const callArg = interaction.editReply.mock.calls[0][0];
             expect(callArg.embeds[0].setDescription).toHaveBeenCalledWith(
-                "You don't have a keypair named `missing`.",
+                i18n.t('common.errors.keypairNotFoundByName', { name: 'missing' }),
             );
         });
 

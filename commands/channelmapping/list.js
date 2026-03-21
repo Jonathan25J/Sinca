@@ -1,6 +1,7 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const channelmappingService = require('../../database/management/services/channelmappingService');
 const embedBuilderFactory   = require('../../utils/factory/EmbedBuilderFactory');
+const i18n                  = require('../../utils/services/I18nService');
 
 module.exports = {
     /* Stryker disable all */
@@ -21,22 +22,24 @@ module.exports = {
 
         if (!mappings.length) {
             return interaction.editReply({
-                embeds: [embedBuilderFactory.create().setDescription('You have no channel mappings yet. Use `/channelmapping create` to add one.')],
+                embeds: [embedBuilderFactory.create().setDescription(i18n.t('channelmapping.list.empty'))],
             });
         }
 
         const fields = mappings.map(m => ({
-            name: `${m.name} — <#${m.channel_id}>${m.is_default ? ' (default)' : ''}`,
+            name: `${m.name} — <#${m.channel_id}>${m.is_default ? i18n.t('channelmapping.list.defaultTag') : ''}`,
             value: [
-                `Sender: ${m.sender_keypair_name}`,
+                i18n.t('channelmapping.list.sender', { name: m.sender_keypair_name }),
                 m.receiver_keypair_id
-                    ? `Receiver: ${m.receiver_keypair_id}${m.receiver_keymapping_id ? ` (via keymapping ${m.receiver_keymapping_name})` : ''}`
-                    : 'Receiver: none',
+                    ? (m.receiver_keymapping_id
+                        ? i18n.t('channelmapping.list.receiverViaKeymapping', { id: m.receiver_keypair_id, name: m.receiver_keymapping_name })
+                        : i18n.t('channelmapping.list.receiver', { id: m.receiver_keypair_id }))
+                    : i18n.t('channelmapping.list.receiverNone'),
             ].join('\n'),
         }));
 
         return interaction.editReply({
-            embeds: [embedBuilderFactory.create().setTitle('Your Channel Mappings').addFields(fields)],
+            embeds: [embedBuilderFactory.create().setTitle(i18n.t('channelmapping.list.title')).addFields(fields)],
         });
     },
 };

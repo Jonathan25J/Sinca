@@ -4,6 +4,7 @@ jest.mock('../../../../utils/provisioning/SecretsProvisioning', () => ({}));
 const { _mockClient: mockClient } = require('pg');
 const db = require('../../../../database/management/databaseManagement');
 const keymappingService = require('../../../../database/management/services/keymappingService');
+const i18n = require('../../../../utils/services/I18nService');
 
 function queueQueryResults(...results) {
     mockClient.query.mockReset();
@@ -75,7 +76,7 @@ describe('KeymappingService', () => {
         it('returns failure when keymapping is not found', async () => {
             queueQueryResults([]);
             const result = await keymappingService.removeKeymapping('u1', 'missing');
-            expect(result).toEqual({ success: false, reason: 'Keymapping not found.' });
+            expect(result).toEqual({ success: false, reason: i18n.t('keymapping.service.notFound') });
         });
 
         it('returns failure when keymapping is referenced by a channelmapping', async () => {
@@ -86,7 +87,7 @@ describe('KeymappingService', () => {
             const result = await keymappingService.removeKeymapping('u1', 'myalias');
             expect(result).toEqual({
                 success: false,
-                reason: 'This keymapping is in use by a channel mapping and cannot be removed.',
+                reason: i18n.t('keymapping.service.inUseByChannelMapping'),
             });
         });
     });
@@ -125,14 +126,14 @@ describe('KeymappingService', () => {
         it('returns failure when keymapping is not found', async () => {
             queueQueryResults([]);
             const result = await keymappingService.renameKeymapping('u1', 'missing', 'new');
-            expect(result).toEqual({ success: false, reason: 'Keymapping not found.' });
+            expect(result).toEqual({ success: false, reason: i18n.t('keymapping.service.notFound') });
         });
 
         it('returns failure on unique constraint violation', async () => {
             const dupErr = Object.assign(new Error('dup'), { code: '23505' });
             queueQueryResults([{ id: 'km1' }], dupErr);
             const result = await keymappingService.renameKeymapping('u1', 'old', 'existing');
-            expect(result).toEqual({ success: false, reason: 'You already have a keymapping named `existing`.' });
+            expect(result).toEqual({ success: false, reason: i18n.t('keymapping.service.duplicateName', { name: 'existing' }) });
         });
 
         it('rethrows non-duplicate errors', async () => {
