@@ -38,14 +38,7 @@ module.exports = {
             [
               `▫️ **${m.name}**${m.is_default ? i18n.t('channelmapping.list.defaultTag') : ''}`,
               i18n.t('channelmapping.list.sender', { name: m.sender_keypair_name }),
-              m.receiver_keypair_id
-                ? m.receiver_keymapping_id
-                  ? i18n.t('channelmapping.list.receiverViaKeymapping', {
-                      id: m.receiver_keypair_id,
-                      name: m.receiver_keymapping_name,
-                    })
-                  : i18n.t('channelmapping.list.receiver', { id: m.receiver_keypair_id })
-                : i18n.t('channelmapping.list.receiverNone'),
+              this.getReceiverDescription(m),
             ].join('\n'),
           )
           .join('\n\n') + '\n\u200b',
@@ -54,5 +47,26 @@ module.exports = {
     return interaction.editReply({
       embeds: [embedBuilderFactory.create().setTitle(i18n.t('channelmapping.list.title')).addFields(fields)],
     });
+  },
+
+  /**
+   * Gets the receiver description for a channel mapping.
+   *
+   * @param {Object} mapping - The channel mapping object
+   * @returns {string} The receiver description
+   */
+  getReceiverDescription(mapping) {
+    if (!mapping.receiver_keypair_id) {
+      return i18n.t('channelmapping.list.receiverNone');
+    }
+
+    if (mapping.receiver_keymapping_id) {
+      return i18n.t('channelmapping.list.receiverViaKeymapping', {
+        id: mapping.receiver_keypair_id,
+        name: mapping.receiver_keymapping_name,
+      });
+    }
+
+    return i18n.t('channelmapping.list.receiver', { id: mapping.receiver_keypair_id });
   },
 };

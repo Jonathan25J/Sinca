@@ -38,4 +38,17 @@ module.exports = [
       'sonarjs/no-redundant-boolean': 'warn',
     },
   },
+
+  {
+    files: ['tests/**/*.js'],
+    languageOptions: {
+      globals: {
+        ...globals.jest,
+      },
+    },
+    rules: {
+      'max-len': 'off',
+      'max-lines-per-function': 'off',
+    },
+  },
 ];
