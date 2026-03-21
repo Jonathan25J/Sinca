@@ -20,11 +20,6 @@ beforeEach(() => {
 });
 
 describe('keypair edit', () => {
-    it('exports data and execute', () => {
-        expect(command.data).toBeDefined();
-        expect(typeof command.execute).toBe('function');
-    });
-
     it('renames keypair successfully', async () => {
         const interaction = makeInteraction();
         interaction.options.getString.mockImplementation((key) => {

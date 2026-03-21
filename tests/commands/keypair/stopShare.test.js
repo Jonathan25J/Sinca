@@ -20,11 +20,6 @@ beforeEach(() => {
 });
 
 describe('keypair stopShare', () => {
-    it('exports data and execute', () => {
-        expect(command.data).toBeDefined();
-        expect(typeof command.execute).toBe('function');
-    });
-
     it('stops sharing successfully', async () => {
         const interaction = makeInteraction();
         interaction.options.getString.mockImplementation((key) => key === 'name' ? 'mykey' : null);

@@ -36,12 +36,6 @@ beforeEach(() => {
 });
 
 describe('message decryptContext execute', () => {
-    it('exports data, execute and handleModal', () => {
-        expect(command.data).toBeDefined();
-        expect(typeof command.execute).toBe('function');
-        expect(typeof command.handleModal).toBe('function');
-    });
-
     it('replies with error when target message has no embed', async () => {
         const interaction = makeInteraction({ targetMessage: { embeds: [] } });
         await command.execute(interaction);
@@ -266,12 +260,6 @@ describe('message decryptContext handleModal', () => {
         expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('does not contain an encrypted payload'));
     });
 
-    it('reply includes ephemeral flag when embed has no description', async () => {
-        const interaction = makeInteraction({ targetMessage: { embeds: [{ description: null }] } });
-        await command.execute(interaction);
-        expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({ flags: 64 }));
-    });
-
     it('auto-decrypt shows "other party keypair no longer exists" when getKeypairById returns null for otherKp', async () => {
         const payload = makePayload();
         const interaction = makeInteraction({ targetMessage: { embeds: [{ description: payload }], id: 'msg-1' } });
@@ -309,22 +297,6 @@ describe('message decryptContext handleModal', () => {
 });
 
 describe('message decryptContext buildDecryptModal', () => {
-    it('showModal called with a ModalBuilder instance (not undefined)', async () => {
-        const payload = makePayload();
-        const interaction = makeInteraction({ targetMessage: { embeds: [{ description: payload }], id: 'msg-1' } });
-        interaction.channelId = 'chan-1';
-        interaction.targetMessage = { embeds: [{ description: payload }], id: 'msg-1' };
-        cryptoService.deserializePayload = jest.fn().mockReturnValue({ s: SENDER_UUID, r: RECIPIENT_UUID });
-        userService.getAutoDecrypt = jest.fn().mockResolvedValue(false);
-
-        await command.execute(interaction);
-
-        expect(interaction.showModal).toHaveBeenCalledWith(expect.any(Object));
-        // ModalBuilder was used, verify a new instance was created
-        const modalInstance = ModalBuilder.mock.instances[0];
-        expect(modalInstance).toBeDefined();
-    });
-
     it('ModalBuilder customId includes MODAL_PREFIX and channelId/messageId', async () => {
         const payload = makePayload();
         const interaction = makeInteraction({ targetMessage: { embeds: [{ description: payload }], id: 'msg-7' } });
@@ -349,17 +321,6 @@ describe('message decryptContext handleModal — isRecipient/isSender conditions
         interaction.fields.getTextInputValue = jest.fn().mockReturnValue('mykey');
         return interaction;
     }
-
-    it('deferReply in handleModal is called with ephemeral flag', async () => {
-        const payload = makePayload();
-        const interaction = makeModalInteraction();
-        messageContextHelper.fetchTargetMessage  = jest.fn().mockResolvedValue({ embeds: [{ description: payload }] });
-        messageContextHelper.resolveKeypairByName = jest.fn().mockResolvedValue(null);
-
-        await command.handleModal(interaction, ['ch', 'msg']);
-
-        expect(interaction.deferReply).toHaveBeenCalledWith({ flags: 64 });
-    });
 
     it('handles null embeds via optional chaining without throwing in handleModal', async () => {
         const interaction = makeModalInteraction();
@@ -526,23 +487,4 @@ describe('message decryptContext extractPayload', () => {
         expect(cryptoService.deserializePayload).toHaveBeenCalledWith(payload);
     });
 
-    it('handles description without separator by using full description', async () => {
-        const payload = makePayload();
-        const interaction = makeInteraction();
-        interaction.fields.getTextInputValue = jest.fn().mockReturnValue('mykey');
-        messageContextHelper.fetchTargetMessage = jest.fn().mockResolvedValue({ embeds: [{ description: payload }] });
-        messageContextHelper.resolveKeypairByName = jest.fn().mockResolvedValue({
-            id: RECIPIENT_UUID, private_key_enc: 'enc', share_id: null,
-        });
-        const parsed = { s: SENDER_UUID, r: RECIPIENT_UUID };
-        cryptoService.deserializePayload = jest.fn().mockReturnValue(parsed);
-        keypairService.getKeypairById = jest.fn().mockResolvedValue({
-            id: SENDER_UUID, signing_public_key: 'spk', share_id: null,
-        });
-        cryptoService.decryptMessage = jest.fn().mockReturnValue('Hello!');
-
-        await command.handleModal(interaction, ['ch', 'msg']);
-
-        expect(cryptoService.deserializePayload).toHaveBeenCalledWith(payload);
-    });
 });

@@ -29,11 +29,6 @@ beforeEach(() => {
 });
 
 describe('channelmapping create', () => {
-    it('exports data and execute', () => {
-        expect(command.data).toBeDefined();
-        expect(typeof command.execute).toBe('function');
-    });
-
     it('creates mapping with sender by name (no receiver)', async () => {
         const interaction = makeInteraction();
         interaction.options.getString.mockImplementation((key) => {

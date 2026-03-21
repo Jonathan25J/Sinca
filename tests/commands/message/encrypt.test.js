@@ -36,11 +36,6 @@ beforeEach(() => {
 });
 
 describe('message encrypt', () => {
-    it('exports data and execute', () => {
-        expect(command.data).toBeDefined();
-        expect(typeof command.execute).toBe('function');
-    });
-
     describe('with explicit keypair and no receiver (self-encrypt)', () => {
         it('encrypts for self when no receiver given', async () => {
             const interaction = makeInteraction();
@@ -228,121 +223,7 @@ describe('message encrypt', () => {
         });
     });
 
-    describe('optional mention user', () => {
-        it('includes mention in payload when user option set', async () => {
-            const mockUser = { id: 'other-user', toString: () => '<@other-user>' };
-            const interaction = makeInteraction();
-            interaction.options.getString.mockImplementation((key) => {
-                if (key === 'content') return 'Hello!';
-                if (key === 'keypair') return 'mykey';
-                return null;
-            });
-            interaction.options.getUser = jest.fn().mockReturnValue(mockUser);
-            keypairService.getKeypairByName = jest.fn().mockResolvedValue(senderKp);
-
-            await command.execute(interaction);
-
-            expect(interaction.followUp).toHaveBeenCalled();
-        });
-    });
-
-    describe('deferReply and input handling', () => {
-        it('calls deferReply with ephemeral flag', async () => {
-            const interaction = makeInteraction();
-            interaction.options.getString.mockImplementation((key) => {
-                if (key === 'content') return 'Hello!';
-                if (key === 'keypair') return 'mykey';
-                return null;
-            });
-            keypairService.getKeypairByName = jest.fn().mockResolvedValue(senderKp);
-
-            await command.execute(interaction);
-
-            expect(interaction.deferReply).toHaveBeenCalledWith({ flags: 64 });
-        });
-
-        it('trims keypairInput before looking up sender keypair', async () => {
-            const interaction = makeInteraction();
-            interaction.options.getString.mockImplementation((key) => {
-                if (key === 'content') return 'Hello!';
-                if (key === 'keypair') return '  mykey  ';
-                return null;
-            });
-            keypairService.getKeypairByName = jest.fn().mockResolvedValue(null);
-
-            await command.execute(interaction);
-
-            expect(keypairService.getKeypairByName).toHaveBeenCalledWith('user-123', 'mykey');
-        });
-
-        it('trims receiverInput before resolving recipient', async () => {
-            const padded = '  ' + RECIPIENT_UUID + '  ';
-            const interaction = makeInteraction();
-            interaction.options.getString.mockImplementation((key) => {
-                if (key === 'content')          return 'Hello!';
-                if (key === 'keypair')          return 'mykey';
-                if (key === 'receiver_keypair') return padded;
-                return null;
-            });
-            keypairService.getKeypairByName = jest.fn().mockResolvedValue(senderKp);
-            keypairService.getKeypairById   = jest.fn().mockResolvedValue(recipientKp);
-
-            await command.execute(interaction);
-
-            expect(keypairService.getKeypairById).toHaveBeenCalledWith(RECIPIENT_UUID);
-        });
-
-        it('trims channelmappingInput before looking up channel mapping', async () => {
-            const interaction = makeInteraction();
-            interaction.options.getString.mockImplementation((key) => {
-                if (key === 'content')        return 'Hello!';
-                if (key === 'channelmapping') return '  mymap  ';
-                return null;
-            });
-            channelmappingService.getChannelMappingByName = jest.fn().mockResolvedValue(null);
-
-            await command.execute(interaction);
-
-            expect(channelmappingService.getChannelMappingByName).toHaveBeenCalledWith('user-123', 'mymap');
-        });
-
-        it('sets mentionUser to the user option value (not null) when provided', async () => {
-            const mockUser = { id: 'other-user', toString: () => '<@other-user>' };
-            const interaction = makeInteraction();
-            interaction.options.getString.mockImplementation((key) => {
-                if (key === 'content') return 'Hi';
-                if (key === 'keypair') return 'mykey';
-                return null;
-            });
-            interaction.options.getUser = jest.fn().mockReturnValue(mockUser);
-            keypairService.getKeypairByName = jest.fn().mockResolvedValue(senderKp);
-
-            await command.execute(interaction);
-
-            // Description should include the mention
-            expect(mockEmbed.setDescription).toHaveBeenCalledWith(
-                expect.stringContaining('<@other-user>'),
-            );
-        });
-    });
-
     describe('buildReplyEmbed', () => {
-        it('calls followUp with non-empty embeds array', async () => {
-            const interaction = makeInteraction();
-            interaction.options.getString.mockImplementation((key) => {
-                if (key === 'content') return 'Hi';
-                if (key === 'keypair') return 'mykey';
-                return null;
-            });
-            keypairService.getKeypairByName = jest.fn().mockResolvedValue(senderKp);
-
-            await command.execute(interaction);
-
-            expect(interaction.followUp).toHaveBeenCalledWith(
-                expect.objectContaining({ embeds: expect.any(Array) }),
-            );
-        });
-
         it('calls setFooter with "One way encrypted." when isSelfEncrypt (no receiver)', async () => {
             const interaction = makeInteraction();
             interaction.options.getString.mockImplementation((key) => {

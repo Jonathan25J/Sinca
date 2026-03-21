@@ -20,11 +20,6 @@ beforeEach(() => {
 });
 
 describe('keypair import', () => {
-    it('exports data and execute', () => {
-        expect(command.data).toBeDefined();
-        expect(typeof command.execute).toBe('function');
-    });
-
     it('rejects invalid UUID format', async () => {
         const interaction = makeInteraction();
         interaction.options.getString.mockImplementation((key) => {

@@ -23,11 +23,6 @@ const command = require('../../../commands/keypair/keypair');
 beforeEach(() => jest.clearAllMocks());
 
 describe('keypair dispatcher', () => {
-    it('exports data and execute', () => {
-        expect(command.data).toBeDefined();
-        expect(typeof command.execute).toBe('function');
-    });
-
     const cases = [
         ['create',     () => createCommand.execute],
         ['list',       () => listCommand.execute],

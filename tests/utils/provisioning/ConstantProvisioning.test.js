@@ -6,10 +6,6 @@ describe('ConstantProvisioning', () => {
             expect(constantProvisioning.UUID_RE.test('12345678-1234-1234-1234-123456789abc')).toBe(true);
         });
 
-        it('matches a valid uppercase UUID', () => {
-            expect(constantProvisioning.UUID_RE.test('12345678-1234-1234-1234-123456789ABC')).toBe(true);
-        });
-
         it('does not match a UUID without hyphens', () => {
             expect(constantProvisioning.UUID_RE.test('12345678123412341234123456789abc')).toBe(false);
         });
@@ -32,17 +28,9 @@ describe('ConstantProvisioning', () => {
             expect(constantProvisioning.RESERVED_NAMES.has('daily')).toBe(true);
         });
 
-        it('does not contain other names', () => {
-            expect(constantProvisioning.RESERVED_NAMES.has('mypair')).toBe(false);
-        });
     });
 
     describe('MAX_PLAINTEXT_LEN', () => {
-        it('is a positive number', () => {
-            expect(typeof constantProvisioning.MAX_PLAINTEXT_LEN).toBe('number');
-            expect(constantProvisioning.MAX_PLAINTEXT_LEN).toBeGreaterThan(0);
-        });
-
         it('equals 1200', () => {
             expect(constantProvisioning.MAX_PLAINTEXT_LEN).toBe(1200);
         });

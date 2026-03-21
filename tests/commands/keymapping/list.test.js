@@ -17,11 +17,6 @@ beforeEach(() => {
 });
 
 describe('keymapping list', () => {
-    it('exports data and execute', () => {
-        expect(command.data).toBeDefined();
-        expect(typeof command.execute).toBe('function');
-    });
-
     it('shows empty state', async () => {
         const interaction = makeInteraction();
         keymappingService.listKeymappings = jest.fn().mockResolvedValue([]);

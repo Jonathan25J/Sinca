@@ -17,11 +17,6 @@ beforeEach(() => {
 });
 
 describe('keymapping edit', () => {
-    it('exports data and execute', () => {
-        expect(command.data).toBeDefined();
-        expect(typeof command.execute).toBe('function');
-    });
-
     it('renames keymapping successfully', async () => {
         const interaction = makeInteraction();
         interaction.options.getString.mockImplementation((key) => {

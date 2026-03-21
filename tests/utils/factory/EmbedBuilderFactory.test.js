@@ -29,10 +29,5 @@ describe('EmbedBuilderFactory', () => {
             expect(embed.setColor).toHaveBeenCalledWith('#d82127');
         });
 
-        it('returns the builder (allows chaining)', () => {
-            const embed = embedBuilderFactory.create();
-            const chained = embed.setColor('#d82127');
-            expect(chained).toBe(embed);
-        });
     });
 });

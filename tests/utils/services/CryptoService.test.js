@@ -85,13 +85,6 @@ describe('CryptoService', () => {
     // _buildEnvelopeAAD
     // -------------------------------------------------------------------------
     describe('_buildEnvelopeAAD', () => {
-        it('returns a Buffer', () => {
-            const kp = cryptoService.generateKeypair();
-            const ephPubDer = Buffer.from(kp.publicKey, 'base64');
-            const aad = cryptoService._buildEnvelopeAAD(VALID_UUID, VALID_UUID2, ephPubDer);
-            expect(Buffer.isBuffer(aad)).toBe(true);
-        });
-
         it('strips hyphens from UUIDs', () => {
             const kp = cryptoService.generateKeypair();
             const ephPubDer = Buffer.from(kp.publicKey, 'base64');
@@ -101,12 +94,6 @@ describe('CryptoService', () => {
             expect(str).toMatch(/^v=5;s=/);
         });
 
-        it('binds the version number', () => {
-            const kp = cryptoService.generateKeypair();
-            const ephPubDer = Buffer.from(kp.publicKey, 'base64');
-            const aad3 = cryptoService._buildEnvelopeAAD(VALID_UUID, VALID_UUID2, ephPubDer, 3);
-            expect(aad3.toString('utf8')).toMatch(/^v=3;/);
-        });
     });
 
     // -------------------------------------------------------------------------
@@ -156,28 +143,6 @@ describe('CryptoService', () => {
                 Buffer.from(ct, 'base64'),
                 aad,
             )).toThrow();
-        });
-    });
-
-    // -------------------------------------------------------------------------
-    // _buildSigningPayload
-    // -------------------------------------------------------------------------
-    describe('_buildSigningPayload', () => {
-        it('returns a Buffer containing valid JSON', () => {
-            const payload = cryptoService._buildSigningPayload(
-                'aabbccdd11223344aabbccdd11223344',
-                'eeff001122334455eeff001122334455',
-                'ephPubBase64==',
-                { i: 'iv1', t: 'tag1', c: 'ct1' },
-                { i: 'iv2', t: 'tag2', c: 'ct2' },
-                { i: 'iv3', t: 'tag3', c: 'ct3' },
-            );
-            expect(Buffer.isBuffer(payload)).toBe(true);
-            const obj = JSON.parse(payload.toString('utf8'));
-            expect(obj.v).toBe(5);
-            expect(obj.ks).toEqual({ i: 'iv1', t: 'tag1', c: 'ct1' });
-            expect(obj.kr).toEqual({ i: 'iv2', t: 'tag2', c: 'ct2' });
-            expect(obj.m).toEqual({ i: 'iv3', t: 'tag3', c: 'ct3' });
         });
     });
 

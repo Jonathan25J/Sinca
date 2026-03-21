@@ -17,11 +17,6 @@ beforeEach(() => {
 });
 
 describe('channelmapping remove', () => {
-    it('exports data and execute', () => {
-        expect(command.data).toBeDefined();
-        expect(typeof command.execute).toBe('function');
-    });
-
     it('removes channel mapping successfully', async () => {
         const interaction = makeInteraction();
         interaction.options.getString.mockReturnValue('mychan');

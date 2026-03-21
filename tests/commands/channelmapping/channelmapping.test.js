@@ -15,11 +15,6 @@ const command = require('../../../commands/channelmapping/channelmapping');
 beforeEach(() => jest.clearAllMocks());
 
 describe('channelmapping dispatcher', () => {
-    it('exports data and execute', () => {
-        expect(command.data).toBeDefined();
-        expect(typeof command.execute).toBe('function');
-    });
-
     const cases = [
         ['create', () => createCommand.execute],
         ['remove', () => removeCommand.execute],

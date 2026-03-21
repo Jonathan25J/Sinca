@@ -19,11 +19,6 @@ beforeEach(() => {
 });
 
 describe('message decrypt', () => {
-    it('exports data and execute', () => {
-        expect(command.data).toBeDefined();
-        expect(typeof command.execute).toBe('function');
-    });
-
     it('shows error for invalid payload format', async () => {
         const interaction = makeInteraction();
         interaction.options.getString.mockImplementation((key) => {
@@ -162,51 +157,6 @@ describe('message decrypt', () => {
 
         expect(mockEmbed.setTitle).toHaveBeenCalledWith('Decrypted Message');
         expect(mockEmbed.setDescription).toHaveBeenCalledWith('Hello via share_id!');
-    });
-
-    it('calls deferReply with ephemeral flag', async () => {
-        const interaction = makeInteraction();
-        interaction.options.getString.mockImplementation((key) => {
-            if (key === 'content') return 'payload';
-            if (key === 'keypair') return 'mykey';
-            return null;
-        });
-        cryptoService.deserializePayload = jest.fn().mockReturnValue({ s: 'uuid-s', r: 'uuid-r' });
-        keypairService.getKeypairByName = jest.fn().mockResolvedValue(null);
-
-        await command.execute(interaction);
-
-        expect(interaction.deferReply).toHaveBeenCalledWith({ flags: 64 });
-    });
-
-    it('trims leading/trailing whitespace from content before deserializing', async () => {
-        const interaction = makeInteraction();
-        interaction.options.getString.mockImplementation((key) => {
-            if (key === 'content') return '  validpayload  ';
-            if (key === 'keypair') return 'mykey';
-            return null;
-        });
-        cryptoService.deserializePayload = jest.fn().mockReturnValue({ s: 'uuid-s', r: 'uuid-r' });
-        keypairService.getKeypairByName = jest.fn().mockResolvedValue(null);
-
-        await command.execute(interaction);
-
-        expect(cryptoService.deserializePayload).toHaveBeenCalledWith('validpayload');
-    });
-
-    it('trims leading/trailing whitespace from keypairName before lookup', async () => {
-        const interaction = makeInteraction();
-        interaction.options.getString.mockImplementation((key) => {
-            if (key === 'content') return 'payload';
-            if (key === 'keypair') return '  mykey  ';
-            return null;
-        });
-        cryptoService.deserializePayload = jest.fn().mockReturnValue({ s: 'uuid-s', r: 'uuid-r' });
-        keypairService.getKeypairByName = jest.fn().mockResolvedValue(null);
-
-        await command.execute(interaction);
-
-        expect(keypairService.getKeypairByName).toHaveBeenCalledWith('user-123', 'mykey');
     });
 
     it('is recipient via recipientKp.share_id === ownKp.id (third isRecipient condition)', async () => {

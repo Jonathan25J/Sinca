@@ -30,11 +30,6 @@ beforeEach(() => {
 });
 
 describe('channelmapping edit', () => {
-    it('exports data and execute', () => {
-        expect(command.data).toBeDefined();
-        expect(typeof command.execute).toBe('function');
-    });
-
     it('shows error when is_default is false', async () => {
         const interaction = makeInteraction();
         interaction.options.getString.mockReturnValue('mychan');

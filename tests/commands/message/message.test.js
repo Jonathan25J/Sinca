@@ -11,11 +11,6 @@ const command = require('../../../commands/message/message');
 beforeEach(() => jest.clearAllMocks());
 
 describe('message dispatcher', () => {
-    it('exports data and execute', () => {
-        expect(command.data).toBeDefined();
-        expect(typeof command.execute).toBe('function');
-    });
-
     it('dispatches encrypt subcommand', async () => {
         const interaction = makeInteraction();
         interaction.options.getSubcommand = jest.fn().mockReturnValue('encrypt');

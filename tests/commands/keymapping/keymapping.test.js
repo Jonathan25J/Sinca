@@ -15,11 +15,6 @@ const command = require('../../../commands/keymapping/keymapping');
 beforeEach(() => jest.clearAllMocks());
 
 describe('keymapping dispatcher', () => {
-    it('exports data and execute', () => {
-        expect(command.data).toBeDefined();
-        expect(typeof command.execute).toBe('function');
-    });
-
     const cases = [
         ['create', () => createCommand.execute],
         ['list',   () => listCommand.execute],

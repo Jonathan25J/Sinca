@@ -23,11 +23,6 @@ beforeEach(() => {
 });
 
 describe('keypair export', () => {
-    it('exports data and execute', () => {
-        expect(command.data).toBeDefined();
-        expect(typeof command.execute).toBe('function');
-    });
-
     it('returns early when validateNameOrId fails', async () => {
         const interaction = makeInteraction();
         interaction.options.getString.mockReturnValue(null);

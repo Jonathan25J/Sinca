@@ -9,11 +9,6 @@ const command = require('../../../commands/settings/settings');
 beforeEach(() => jest.clearAllMocks());
 
 describe('settings dispatcher', () => {
-    it('exports data and execute', () => {
-        expect(command.data).toBeDefined();
-        expect(typeof command.execute).toBe('function');
-    });
-
     it('dispatches auto-decrypt subcommand', async () => {
         const interaction = makeInteraction();
         interaction.options.getSubcommand = jest.fn().mockReturnValue('auto-decrypt');

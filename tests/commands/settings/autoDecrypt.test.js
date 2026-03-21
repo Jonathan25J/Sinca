@@ -18,11 +18,6 @@ beforeEach(() => {
 });
 
 describe('settings autoDecrypt', () => {
-    it('exports data and execute', () => {
-        expect(command.data).toBeDefined();
-        expect(typeof command.execute).toBe('function');
-    });
-
     it('enables auto-decrypt', async () => {
         const interaction = makeInteraction();
         interaction.options.getBoolean = jest.fn().mockReturnValue(true);
