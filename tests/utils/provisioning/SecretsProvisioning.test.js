@@ -52,19 +52,25 @@ describe('SecretsProvisioning', () => {
         expect(process.env.APP_TOKEN).toBe('already-set');
     });
 
-    it('silently ignores missing secret files', () => {
+    it('throws when a required secret file is missing', () => {
         fs.unlinkSync(path.join(tmpDir, 'app_token'));
-        expect(() => require('../../../utils/provisioning/SecretsProvisioning')).not.toThrow();
-        expect(process.env.APP_TOKEN).toBeUndefined();
+        expect(() => require('../../../utils/provisioning/SecretsProvisioning'))
+            .toThrow('Missing required secrets: APP_TOKEN');
+    });
+
+    it('throws listing all missing secrets', () => {
+        fs.unlinkSync(path.join(tmpDir, 'app_token'));
+        fs.unlinkSync(path.join(tmpDir, 'key_encryption_key'));
+        expect(() => require('../../../utils/provisioning/SecretsProvisioning'))
+            .toThrow(/APP_TOKEN.*KEY_ENCRYPTION_KEY|KEY_ENCRYPTION_KEY.*APP_TOKEN/);
     });
 
     it('uses /run/secrets as the default when SECRETS_DIR is not set', () => {
         // Remove SECRETS_DIR so the ?? fallback branch is taken.
         delete process.env.SECRETS_DIR;
-        // /run/secrets does not exist in the test environment; all reads silently fail.
-        expect(() => require('../../../utils/provisioning/SecretsProvisioning')).not.toThrow();
-        // All env vars remain unset because the files could not be read.
-        expect(process.env.APP_TOKEN).toBeUndefined();
-        expect(process.env.APP_CLIENT_ID).toBeUndefined();
+        // /run/secrets does not exist in the test environment; all reads fail
+        // and the constructor throws because secrets are missing.
+        expect(() => require('../../../utils/provisioning/SecretsProvisioning'))
+            .toThrow('Missing required secrets');
     });
 });

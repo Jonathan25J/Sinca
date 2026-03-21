@@ -1,24 +1,8 @@
-// Mock pg Pool before the module loads so no real connection is attempted.
-jest.mock('pg', () => {
-    const mockClient = {
-        query:   jest.fn(),
-        release: jest.fn(),
-    };
-    const MockPool = jest.fn().mockImplementation(() => ({
-        connect: jest.fn().mockResolvedValue(mockClient),
-        _mockClient: mockClient,
-    }));
-    return { Pool: MockPool };
-});
-
-// SecretsProvisioning is required by databaseManagement; stub it out.
+jest.mock('pg');
 jest.mock('../../../utils/provisioning/SecretsProvisioning', () => ({}));
 
-const { Pool } = require('pg');
+const { _mockClient: mockClient } = require('pg');
 const db = require('../../../database/management/databaseManagement');
-
-// Grab the mock client that was injected via the Pool constructor.
-const mockClient = db.pool._mockClient;
 
 describe('DatabaseManagement', () => {
 

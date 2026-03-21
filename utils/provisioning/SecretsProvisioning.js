@@ -37,8 +37,16 @@ class SecretsProvisioning {
                     path.join(secretsDir, secretName), 'utf8',
                 ).trim();
             } catch {
-                // Secret file absent; process.env[envKey] remains unset.
+                // Secret file absent; validation below will catch it.
             }
+        }
+
+        const missing = Object.keys(secretMap).filter(key => !process.env[key]);
+        if (missing.length > 0) {
+            throw new Error(
+                `Missing required secrets: ${missing.join(', ')}. ` +
+                'Provide them via Docker secrets or set the environment variables directly.',
+            );
         }
     }
 }

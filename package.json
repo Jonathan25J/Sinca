@@ -12,9 +12,11 @@
   },
   "jest": {
     "testEnvironment": "node",
+    "roots": ["<rootDir>/tests"],
     "collectCoverageFrom": [
       "utils/**/*.js",
-      "database/management/**/*.js"
+      "database/management/**/*.js",
+      "commands/**/*.js"
     ],
     "coverageThreshold": {
       "global": {

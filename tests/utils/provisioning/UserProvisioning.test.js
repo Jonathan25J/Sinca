@@ -1,14 +1,8 @@
-// Prevent real DB + secrets loading
-jest.mock('pg', () => {
-    const mockClient = { query: jest.fn(), release: jest.fn() };
-    return {
-        Pool: jest.fn().mockImplementation(() => ({
-            connect: jest.fn().mockResolvedValue(mockClient),
-            _mockClient: mockClient,
-        })),
-    };
-});
+jest.mock('pg');
 jest.mock('../../../utils/provisioning/SecretsProvisioning', () => ({}));
+jest.mock('../../../database/management/services/keypairService', () => ({
+    provisionUserKeypairs: jest.fn(),
+}));
 jest.mock('../../../database/management/services/keypairService', () => ({
     provisionUserKeypairs: jest.fn(),
 }));

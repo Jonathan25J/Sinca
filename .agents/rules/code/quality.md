@@ -53,3 +53,12 @@
 - If a new feature requires changing how an existing feature works, **ask first** before implementing.
 - Implementing a new requirement does not grant permission to simplify, remove, or alter adjacent behaviour.
 - When in doubt, keep the old behaviour and add the new behaviour alongside it.
+
+## Testing
+
+- **Update tests when changing code**: Every code change that affects behaviour must include corresponding test updates. If you change a function signature, fix a bug, or alter logic, update the test that covers it in the same pass.
+- **Write tests for new code**: Every new function, command, or service method introduced must be accompanied by tests covering the happy path and all meaningful error/variant branches.
+- **Minimum 90% coverage**: All four Jest coverage metrics — statements, branches, functions, and lines — must remain at or above 90% at all times. Run `npm test -- --coverage` to verify before delivering changes.
+- **All tests must pass before delivery**: Never deliver changes that leave the test suite in a broken state. If existing tests fail after a change, fix them in the same pass — do not leave failures unresolved.
+- **Follow existing test conventions**: Mirror the patterns used in adjacent test files — jest.mock placement, `beforeEach` setup, `makeInteraction`/`makeEmbed` helpers, and assertion style.
+- **Test-related files belong in `tests/`**: All test helpers, mock factories, and `__mocks__` directories must live inside the `tests/` folder. No test infrastructure may be placed in `utils/`, `commands/`, or any other source folder.

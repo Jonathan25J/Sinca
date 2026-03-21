@@ -1,24 +1,12 @@
 // ---- Set up KEY_ENCRYPTION_KEY before any module loads CryptoService ----
 process.env.KEY_ENCRYPTION_KEY = 'b'.repeat(64);
 
-jest.mock('pg', () => {
-    const mockClient = {
-        query:   jest.fn(),
-        release: jest.fn(),
-    };
-    const MockPool = jest.fn().mockImplementation(() => ({
-        connect: jest.fn().mockResolvedValue(mockClient),
-        _mockClient: mockClient,
-    }));
-    return { Pool: MockPool };
-});
-
+jest.mock('pg');
 jest.mock('../../../../utils/provisioning/SecretsProvisioning', () => ({}));
 
+const { _mockClient: mockClient } = require('pg');
 const db = require('../../../../database/management/databaseManagement');
 const keypairService = require('../../../../database/management/services/keypairService');
-
-const mockClient = db.pool._mockClient;
 
 /**
  * Helper: set up sequential mock return values for mockClient.query.

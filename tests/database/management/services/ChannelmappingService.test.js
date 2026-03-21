@@ -1,21 +1,9 @@
-jest.mock('pg', () => {
-    const mockClient = {
-        query:   jest.fn(),
-        release: jest.fn(),
-    };
-    const MockPool = jest.fn().mockImplementation(() => ({
-        connect: jest.fn().mockResolvedValue(mockClient),
-        _mockClient: mockClient,
-    }));
-    return { Pool: MockPool };
-});
-
+jest.mock('pg');
 jest.mock('../../../../utils/provisioning/SecretsProvisioning', () => ({}));
 
+const { _mockClient: mockClient } = require('pg');
 const db = require('../../../../database/management/databaseManagement');
 const channelmappingService = require('../../../../database/management/services/channelmappingService');
-
-const mockClient = db.pool._mockClient;
 
 function queueQueryResults(...results) {
     mockClient.query.mockReset();

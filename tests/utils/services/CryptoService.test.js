@@ -267,6 +267,57 @@ describe('CryptoService', () => {
             const parsed = cryptoService.deserializePayload(payload);
             expect(() => cryptoService.decryptMessage(parsed, recipientKp.privateKeyEnc, false, senderKp.signingPublicKey)).toThrow('Decrypt failed');
         });
+
+        it('throws when ephemeral public key is not x25519 (ed25519 passed instead)', () => {
+            const kp = cryptoService.generateKeypair();
+            const enc = cryptoService.encryptMessage({
+                message: 'test',
+                senderKpId: VALID_UUID,
+                recipientKpId: VALID_UUID2,
+                senderPubKeyB64: kp.publicKey,
+                recipientPubKeyB64: kp.publicKey,
+                senderSigningPrivKeyEnc: kp.signingPrivateKeyEnc,
+            });
+            const payload = cryptoService.serializePayload(VALID_UUID, VALID_UUID2, enc);
+            const parsed = cryptoService.deserializePayload(payload);
+            // Replace the ephemeral x25519 key with an ed25519 signing public key
+            parsed.eph = kp.signingPublicKey;
+            expect(() => cryptoService.decryptMessage(parsed, kp.privateKeyEnc, false, kp.signingPublicKey)).toThrow('Decrypt failed');
+        });
+
+        it('throws when sender signing public key is not ed25519 (x25519 passed instead)', () => {
+            const kp = cryptoService.generateKeypair();
+            const enc = cryptoService.encryptMessage({
+                message: 'test',
+                senderKpId: VALID_UUID,
+                recipientKpId: VALID_UUID2,
+                senderPubKeyB64: kp.publicKey,
+                recipientPubKeyB64: kp.publicKey,
+                senderSigningPrivKeyEnc: kp.signingPrivateKeyEnc,
+            });
+            const payload = cryptoService.serializePayload(VALID_UUID, VALID_UUID2, enc);
+            const parsed = cryptoService.deserializePayload(payload);
+            // Pass an x25519 key where an ed25519 signing key is expected
+            expect(() => cryptoService.decryptMessage(parsed, kp.privateKeyEnc, false, kp.publicKey)).toThrow('Decrypt failed');
+        });
+    });
+
+    // -------------------------------------------------------------------------
+    // serializePayload — size guard
+    // -------------------------------------------------------------------------
+    describe('serializePayload', () => {
+        it('throws when serialized payload exceeds maximum size', () => {
+            const kp = cryptoService.generateKeypair();
+            const enc = {
+                ephemeralPubKey: kp.publicKey,
+                wrappedKeySender:    { iv: 'aaa', tag: 'bbb', ct: 'ccc' },
+                wrappedKeyRecipient: { iv: 'aaa', tag: 'bbb', ct: 'ccc' },
+                messageEnc: { iv: 'aaa', tag: 'bbb', ct: 'A'.repeat(8000) },
+                sig: kp.signingPublicKey,
+            };
+            expect(() => cryptoService.serializePayload(VALID_UUID, VALID_UUID2, enc))
+                .toThrow(/maximum size/);
+        });
     });
 
     // -------------------------------------------------------------------------
