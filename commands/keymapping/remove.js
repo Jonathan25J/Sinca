@@ -3,6 +3,7 @@ const keymappingService = require('../../database/management/services/keymapping
 const embedBuilderFactory         = require('../../utils/factory/EmbedBuilderFactory');
 
 module.exports = {
+    /* Stryker disable all */
     data: new SlashCommandSubcommandBuilder()
         .setName('remove')
         .setDescription('Remove a keymapping by its name')
@@ -11,6 +12,7 @@ module.exports = {
             .setDescription('Name (alias) of the keymapping to remove')
             .setRequired(true),
         ),
+    /* Stryker restore all */
 
     /**
      * Removes a keymapping by its alias name.

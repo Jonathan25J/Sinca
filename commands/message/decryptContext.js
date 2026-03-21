@@ -19,10 +19,12 @@ const messageContextHelper  = require('../../utils/helpers/MessageContextHelper'
 const MODAL_PREFIX = 'sinca-decrypt';
 
 module.exports = {
+    /* Stryker disable all */
     data: new ContextMenuCommandBuilder()
         .setName('Decrypt Message')
         .setType(ApplicationCommandType.Message)
         .setContexts(InteractionContextType.PrivateChannel, InteractionContextType.Guild),
+    /* Stryker restore all */
 
     /**
      * Called when the user right-clicks a message and selects "Decrypt Message".

@@ -5,6 +5,7 @@ const constantProvisioning      = require('../../utils/provisioning/ConstantProv
 
 
 module.exports = {
+    /* Stryker disable all */
     data: new SlashCommandSubcommandBuilder()
         .setName('import')
         .setDescription('Import a shared keypair by its ID and password')
@@ -24,6 +25,7 @@ module.exports = {
             .setRequired(false)
             .setMaxLength(100),
         ),
+    /* Stryker restore all */
 
     /**
      * Imports a shared keypair by its UUID and password.

@@ -1,0 +1,44 @@
+name: Test
+
+on:
+  push:
+    branches: [ "main"]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Create .env file
+        run: |
+          echo "POSTGRES_DB=${{ secrets.POSTGRES_DB }}" >> .env
+          echo "POSTGRES_USER=${{ secrets.POSTGRES_USER }}" >> .env
+          echo "DB_HOST=database" >> .env
+          echo "DB_PORT=5432" >> .env
+
+      - name: Create secrets directory
+        run: |
+          mkdir -p secrets
+          printf '%s' "${{ secrets.APP_TOKEN }}"          > secrets/app_token
+          printf '%s' "${{ secrets.APP_CLIENT_ID }}"      > secrets/app_client_id
+          printf '%s' "${{ secrets.KEY_ENCRYPTION_KEY }}" > secrets/key_encryption_key
+          printf '%s' "${{ secrets.POSTGRES_PASSWORD }}"  > secrets/postgres_password
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '23'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests with coverage
+        run: npm run test:coverage
+        env:
+          SECRETS_DIR: ./secrets

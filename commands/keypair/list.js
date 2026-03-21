@@ -4,9 +4,11 @@ const embedBuilderFactory = require('../../utils/factory/EmbedBuilderFactory');
 
 
 module.exports = {
+    /* Stryker disable all */
     data: new SlashCommandSubcommandBuilder()
         .setName('list')
         .setDescription('List your keypairs (name and ID only)'),
+    /* Stryker restore all */
 
     /**
      * Lists all keypairs belonging to the invoking user.

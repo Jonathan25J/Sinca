@@ -5,6 +5,7 @@ const embedBuilderFactory      = require('../../utils/factory/EmbedBuilderFactor
 
 
 module.exports = {
+    /* Stryker disable all */
     data: new SlashCommandSubcommandBuilder()
         .setName('decrypt')
         .setDescription('Decrypt an encrypted message (only you will see the result)')
@@ -18,6 +19,7 @@ module.exports = {
             .setDescription('Name of your keypair to decrypt with')
             .setRequired(true),
         ),
+    /* Stryker restore all */
 
     /**
      * Decrypts an encrypted message payload using the named keypair.

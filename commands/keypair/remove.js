@@ -5,6 +5,7 @@ const commandValidationHelper  = require('../../utils/helpers/CommandValidationH
 
 
 module.exports = {
+    /* Stryker disable all */
     data: new SlashCommandSubcommandBuilder()
         .setName('remove')
         .setDescription('Remove a keypair by its name or ID')
@@ -18,6 +19,7 @@ module.exports = {
             .setDescription('ID of the keypair to remove')
             .setRequired(false),
         ),
+    /* Stryker restore all */
 
     /**
      * Removes a keypair identified by name or ID.

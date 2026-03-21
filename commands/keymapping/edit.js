@@ -3,6 +3,7 @@ const keymappingService   = require('../../database/management/services/keymappi
 const embedBuilderFactory = require('../../utils/factory/EmbedBuilderFactory');
 
 module.exports = {
+    /* Stryker disable all */
     data: new SlashCommandSubcommandBuilder()
         .setName('edit')
         .setDescription('Rename one of your keymappings')
@@ -18,6 +19,7 @@ module.exports = {
             .setMinLength(1)
             .setMaxLength(100),
         ),
+    /* Stryker restore all */
 
     /**
      * Renames one of the user's keymappings.
