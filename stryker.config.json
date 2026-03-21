@@ -6,11 +6,7 @@
     "configFile": "package.json",
     "enableFindRelatedTests": true
   },
-  "mutate": [
-    "commands/**/*.js",
-    "utils/**/*.js",
-    "database/management/**/*.js"
-  ],
+  "mutate": ["commands/**/*.js", "utils/**/*.js", "database/management/**/*.js"],
   "coverageAnalysis": "perTest",
   "thresholds": {
     "high": 90,

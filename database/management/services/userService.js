@@ -1,9 +1,8 @@
-const dbm                  = require('../databaseManagement');
-const logger               = require('../../../logger');
+const dbm = require('../databaseManagement');
+const logger = require('../../../logger');
 const serviceInputValidator = require('../../../utils/helpers/ServiceInputValidator');
 
 class UserService {
-
   /**
    * Creates a new discord_user row. No-ops silently if the user already exists.
    *
@@ -32,10 +31,7 @@ class UserService {
    * @returns {Promise<object|null>} The user row, or null if not found.
    */
   async getUserById(userId) {
-    const result = await dbm.query(
-      'SELECT * FROM discord_user WHERE id = $1;',
-      [userId],
-    );
+    const result = await dbm.query('SELECT * FROM discord_user WHERE id = $1;', [userId]);
 
     if (result && result.length > 0) {
       logger.debug('User found:', result[0]);
@@ -53,10 +49,7 @@ class UserService {
    * @returns {Promise<boolean>} True if auto-decrypt is enabled; false otherwise.
    */
   async getAutoDecrypt(userId) {
-    const rows = await dbm.query(
-      'SELECT auto_decrypt FROM discord_user WHERE id = $1',
-      [userId],
-    );
+    const rows = await dbm.query('SELECT auto_decrypt FROM discord_user WHERE id = $1', [userId]);
     return rows[0]?.auto_decrypt ?? false;
   }
 
@@ -68,17 +61,13 @@ class UserService {
    * @returns {Promise<void>}
    */
   async setAutoDecrypt(userId, enabled) {
-    return dbm.query(
-      'UPDATE discord_user SET auto_decrypt = $1 WHERE id = $2',
-      [enabled, userId],
-    );
+    return dbm.query('UPDATE discord_user SET auto_decrypt = $1 WHERE id = $2', [enabled, userId]);
   }
-
 }
 
 const userService = serviceInputValidator.decorate(new UserService(), {
-  createUser:     [(v) => serviceInputValidator.assertSnowflake(v)],
-  getUserById:    [(v) => serviceInputValidator.assertSnowflake(v)],
+  createUser: [(v) => serviceInputValidator.assertSnowflake(v)],
+  getUserById: [(v) => serviceInputValidator.assertSnowflake(v)],
   getAutoDecrypt: [(v) => serviceInputValidator.assertSnowflake(v)],
   setAutoDecrypt: [(v) => serviceInputValidator.assertSnowflake(v)],
 });

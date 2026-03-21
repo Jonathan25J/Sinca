@@ -15,32 +15,32 @@
  * @returns {object} Mock interaction.
  */
 function makeInteraction(overrides = {}) {
-    return {
-        user: {
-            id:             'user-123',
-            displayName:    'TestUser',
-            username:       'testuser',
-            displayAvatarURL: jest.fn().mockReturnValue('https://cdn.example.com/avatar.png'),
-        },
-        channelId: 'channel-123',
-        options: {
-            getString:     jest.fn().mockReturnValue(null),
-            getUser:       jest.fn().mockReturnValue(null),
-            getBoolean:    jest.fn().mockReturnValue(null),
-            getSubcommand: jest.fn().mockReturnValue(null),
-        },
-        fields: {
-            getTextInputValue: jest.fn().mockReturnValue(''),
-        },
-        targetMessage: { embeds: [] },
-        deferReply:    jest.fn().mockResolvedValue(undefined),
-        editReply:     jest.fn().mockResolvedValue(undefined),
-        reply:         jest.fn().mockResolvedValue(undefined),
-        deleteReply:   jest.fn().mockResolvedValue(undefined),
-        followUp:      jest.fn().mockResolvedValue(undefined),
-        showModal:     jest.fn().mockResolvedValue(undefined),
-        ...overrides,
-    };
+  return {
+    user: {
+      id: 'user-123',
+      displayName: 'TestUser',
+      username: 'testuser',
+      displayAvatarURL: jest.fn().mockReturnValue('https://cdn.example.com/avatar.png'),
+    },
+    channelId: 'channel-123',
+    options: {
+      getString: jest.fn().mockReturnValue(null),
+      getUser: jest.fn().mockReturnValue(null),
+      getBoolean: jest.fn().mockReturnValue(null),
+      getSubcommand: jest.fn().mockReturnValue(null),
+    },
+    fields: {
+      getTextInputValue: jest.fn().mockReturnValue(''),
+    },
+    targetMessage: { embeds: [] },
+    deferReply: jest.fn().mockResolvedValue(undefined),
+    editReply: jest.fn().mockResolvedValue(undefined),
+    reply: jest.fn().mockResolvedValue(undefined),
+    deleteReply: jest.fn().mockResolvedValue(undefined),
+    followUp: jest.fn().mockResolvedValue(undefined),
+    showModal: jest.fn().mockResolvedValue(undefined),
+    ...overrides,
+  };
 }
 
 /**
@@ -50,15 +50,12 @@ function makeInteraction(overrides = {}) {
  * @returns {object} Chainable EmbedBuilder-like mock.
  */
 function makeEmbed() {
-    const embed = {};
-    const methods = [
-        'setTitle', 'setDescription', 'addFields',
-        'setAuthor', 'setFooter', 'setColor', 'setURL',
-    ];
-    for (const m of methods) {
-        embed[m] = jest.fn().mockReturnThis();
-    }
-    return embed;
+  const embed = {};
+  const methods = ['setTitle', 'setDescription', 'addFields', 'setAuthor', 'setFooter', 'setColor', 'setURL'];
+  for (const m of methods) {
+    embed[m] = jest.fn().mockReturnThis();
+  }
+  return embed;
 }
 
 module.exports = { makeInteraction, makeEmbed };

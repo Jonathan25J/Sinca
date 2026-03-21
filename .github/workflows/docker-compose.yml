@@ -2,9 +2,9 @@ name: Build and Deploy
 
 on:
   push:
-    branches: [ "main" ]
+    branches: ['main']
   pull_request:
-    branches: [ "main" ]
+    branches: ['main']
 
 jobs:
   build:
@@ -30,13 +30,13 @@ jobs:
           printf '%s' "${{ secrets.POSTGRES_PASSWORD }}"  > secrets/postgres_password
 
       - name: Pull Docker images
-        run: docker compose -f ./docker-compose.yml pull          
+        run: docker compose -f ./docker-compose.yml pull
 
       - name: Run docker-compose
         uses: hoverkraft-tech/compose-action@v2.0.1
         with:
-          compose-file: "./docker-compose.yml"
-                
+          compose-file: './docker-compose.yml'
+
       - name: Collect docker-compose debug files
         if: failure()
         run: |

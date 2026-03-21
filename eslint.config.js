@@ -1,6 +1,6 @@
 const { configs } = require('@eslint/js');
-const sonarjs      = require('eslint-plugin-sonarjs');
-const globals      = require('globals');
+const sonarjs = require('eslint-plugin-sonarjs');
+const globals = require('globals');
 
 module.exports = [
   configs.recommended,
@@ -16,7 +16,7 @@ module.exports = [
     },
 
     rules: {
-      'complexity': ['warn', 10],
+      complexity: ['warn', 10],
       'max-depth': ['warn', 4],
       'max-lines-per-function': ['warn', 80],
       'max-params': ['warn', 4],
@@ -28,7 +28,7 @@ module.exports = [
       'no-console': 'off',
 
       'no-implicit-coercion': 'warn',
-      'eqeqeq': ['error', 'always'],
+      eqeqeq: ['error', 'always'],
 
       'sonarjs/no-duplicate-string': ['warn', { threshold: 5 }],
 

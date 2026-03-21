@@ -1,7 +1,7 @@
 const { Events, MessageFlags } = require('discord.js');
-const logger            = require('../logger');
-const userProvisioning  = require('../utils/provisioning/UserProvisioning');
-const i18n              = require('../utils/services/I18nService');
+const logger = require('../logger');
+const userProvisioning = require('../utils/provisioning/UserProvisioning');
+const i18n = require('../utils/services/I18nService');
 
 const decryptContext = require('../commands/message/decryptContext');
 
@@ -9,39 +9,39 @@ const decryptContext = require('../commands/message/decryptContext');
 const DECRYPT_MODAL_PREFIX = 'sinca-decrypt';
 
 module.exports = {
-	name: Events.InteractionCreate,
-	async execute(interaction) {
-        // Provision the user's default & daily keypairs once per calendar day.
-        // Runs for every interaction type (commands, modals, etc.) so commands
-        // never need to call provisionUserKeypairs themselves.
-        await provisionUser(interaction.user.id);
+  name: Events.InteractionCreate,
+  async execute(interaction) {
+    // Provision the user's default & daily keypairs once per calendar day.
+    // Runs for every interaction type (commands, modals, etc.) so commands
+    // never need to call provisionUserKeypairs themselves.
+    await provisionUser(interaction.user.id);
 
-        if (interaction.isModalSubmit()) {
-            await handleModalSubmit(interaction);
-            return;
-        }
+    if (interaction.isModalSubmit()) {
+      await handleModalSubmit(interaction);
+      return;
+    }
 
-        // ── Slash commands & message context menu commands ───────────────────
-		if (!interaction.isChatInputCommand() && !interaction.isMessageContextMenuCommand()) return;
+    // ── Slash commands & message context menu commands ───────────────────
+    if (!interaction.isChatInputCommand() && !interaction.isMessageContextMenuCommand()) return;
 
-		const command = interaction.client.commands.get(interaction.commandName);
+    const command = interaction.client.commands.get(interaction.commandName);
 
-		if (!command) {
-			logger.error(`No command matching ${interaction.commandName} was found.`);
-			return;
-		}
+    if (!command) {
+      logger.error(`No command matching ${interaction.commandName} was found.`);
+      return;
+    }
 
-		const deferTimer = scheduleAutodefer(interaction);
+    const deferTimer = scheduleAutodefer(interaction);
 
-		try {
-			await command.execute(interaction);
-			clearTimeout(deferTimer);
-		} catch (error) {
-			clearTimeout(deferTimer);
-			logger.error(error);
-			await notifyCommandError(interaction);
-		}
-	},
+    try {
+      await command.execute(interaction);
+      clearTimeout(deferTimer);
+    } catch (error) {
+      clearTimeout(deferTimer);
+      logger.error(error);
+      await notifyCommandError(interaction);
+    }
+  },
 };
 
 /**
@@ -52,11 +52,11 @@ module.exports = {
  * @param {string} userId - The Discord user snowflake ID.
  */
 async function provisionUser(userId) {
-    try {
-        await userProvisioning.ensureProvisioned(userId);
-    } catch (err) {
-        logger.error('User provisioning failed:', err);
-    }
+  try {
+    await userProvisioning.ensureProvisioned(userId);
+  } catch (err) {
+    logger.error('User provisioning failed:', err);
+  }
 }
 
 /**
@@ -66,14 +66,14 @@ async function provisionUser(userId) {
  * @param {import('discord.js').ModalSubmitInteraction} interaction
  */
 async function handleModalSubmit(interaction) {
-    if (interaction.customId.startsWith(DECRYPT_MODAL_PREFIX + ':')) {
-        const [, channelId, messageId] = interaction.customId.split(':');
-        try {
-            await decryptContext.handleModal(interaction, [channelId, messageId]);
-        } catch (err) {
-            logger.error('Error in decrypt modal handler:', err);
-        }
-    } 
+  if (interaction.customId.startsWith(DECRYPT_MODAL_PREFIX + ':')) {
+    const [, channelId, messageId] = interaction.customId.split(':');
+    try {
+      await decryptContext.handleModal(interaction, [channelId, messageId]);
+    } catch (err) {
+      logger.error('Error in decrypt modal handler:', err);
+    }
+  }
 }
 
 /**
@@ -84,16 +84,16 @@ async function handleModalSubmit(interaction) {
  * @returns {ReturnType<typeof setTimeout>}
  */
 function scheduleAutodefer(interaction) {
-    return setTimeout(async () => {
-        if (!interaction.isRepliable()) return;
-        if (!interaction.deferred && !interaction.replied) {
-            try {
-                await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-            } catch (err) {
-                logger.error('Failed to auto-defer interaction:', err);
-            }
-        }
-    }, 2500);
+  return setTimeout(async () => {
+    if (!interaction.isRepliable()) return;
+    if (!interaction.deferred && !interaction.replied) {
+      try {
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      } catch (err) {
+        logger.error('Failed to auto-defer interaction:', err);
+      }
+    }
+  }, 2500);
 }
 
 /**
@@ -103,16 +103,16 @@ function scheduleAutodefer(interaction) {
  * @param {import('discord.js').Interaction} interaction
  */
 async function notifyCommandError(interaction) {
-    if (!interaction.isRepliable()) return;
-    try {
-        if (interaction.replied) {
-            await interaction.followUp({ content: i18n.t('common.commandError'), flags: MessageFlags.Ephemeral });
-        } else if (interaction.deferred) {
-            await interaction.editReply({ content: i18n.t('common.commandError') });
-        } else {
-            await interaction.reply({ content: i18n.t('common.commandError'), flags: MessageFlags.Ephemeral });
-        }
-    } catch (replyErr) {
-        logger.error('Failed to notify user about command error:', replyErr);
+  if (!interaction.isRepliable()) return;
+  try {
+    if (interaction.replied) {
+      await interaction.followUp({ content: i18n.t('common.commandError'), flags: MessageFlags.Ephemeral });
+    } else if (interaction.deferred) {
+      await interaction.editReply({ content: i18n.t('common.commandError') });
+    } else {
+      await interaction.reply({ content: i18n.t('common.commandError'), flags: MessageFlags.Ephemeral });
     }
+  } catch (replyErr) {
+    logger.error('Failed to notify user about command error:', replyErr);
+  }
 }

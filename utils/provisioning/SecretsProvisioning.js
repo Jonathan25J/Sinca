@@ -1,4 +1,4 @@
-const fs   = require('node:fs');
+const fs = require('node:fs');
 const path = require('node:path');
 require('dotenv').config();
 
@@ -22,33 +22,31 @@ require('dotenv').config();
  * Already-set process.env entries are never overwritten by either mechanism.
  */
 class SecretsProvisioning {
-    constructor() {
-        const secretsDir = process.env.SECRETS_DIR ?? '/run/secrets';
-        const secretMap = {
-            APP_TOKEN:          'app_token',
-            APP_CLIENT_ID:      'app_client_id',
-            KEY_ENCRYPTION_KEY: 'key_encryption_key',
-            POSTGRES_PASSWORD:  'postgres_password',
-        };
-        for (const [envKey, secretName] of Object.entries(secretMap)) {
-            if (process.env[envKey]) continue;
-            try {
-                process.env[envKey] = fs.readFileSync(
-                    path.join(secretsDir, secretName), 'utf8',
-                ).trim();
-            } catch {
-                // Secret file absent; validation below will catch it.
-            }
-        }
-
-        const missing = Object.keys(secretMap).filter(key => !process.env[key]);
-        if (missing.length > 0) {
-            throw new Error(
-                `Missing required secrets: ${missing.join(', ')}. ` +
-                'Provide them via Docker secrets or set the environment variables directly.',
-            );
-        }
+  constructor() {
+    const secretsDir = process.env.SECRETS_DIR ?? '/run/secrets';
+    const secretMap = {
+      APP_TOKEN: 'app_token',
+      APP_CLIENT_ID: 'app_client_id',
+      KEY_ENCRYPTION_KEY: 'key_encryption_key',
+      POSTGRES_PASSWORD: 'postgres_password',
+    };
+    for (const [envKey, secretName] of Object.entries(secretMap)) {
+      if (process.env[envKey]) continue;
+      try {
+        process.env[envKey] = fs.readFileSync(path.join(secretsDir, secretName), 'utf8').trim();
+      } catch {
+        // Secret file absent; validation below will catch it.
+      }
     }
+
+    const missing = Object.keys(secretMap).filter((key) => !process.env[key]);
+    if (missing.length > 0) {
+      throw new Error(
+        `Missing required secrets: ${missing.join(', ')}. ` +
+          'Provide them via Docker secrets or set the environment variables directly.',
+      );
+    }
+  }
 }
 
 module.exports = new SecretsProvisioning();

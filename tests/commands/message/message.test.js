@@ -6,36 +6,38 @@ jest.mock('../../../commands/message/decrypt', () => ({ data: {}, execute: jest.
 const encryptCommand = require('../../../commands/message/encrypt');
 const decryptCommand = require('../../../commands/message/decrypt');
 const { makeInteraction } = require('../../helpers/commandHelpers');
-const i18n    = require('../../../utils/services/I18nService');
+const i18n = require('../../../utils/services/I18nService');
 const command = require('../../../commands/message/message');
 
 beforeEach(() => jest.clearAllMocks());
 
 describe('message dispatcher', () => {
-    it('dispatches encrypt subcommand', async () => {
-        const interaction = makeInteraction();
-        interaction.options.getSubcommand = jest.fn().mockReturnValue('encrypt');
+  it('dispatches encrypt subcommand', async () => {
+    const interaction = makeInteraction();
+    interaction.options.getSubcommand = jest.fn().mockReturnValue('encrypt');
 
-        await command.execute(interaction);
+    await command.execute(interaction);
 
-        expect(encryptCommand.execute).toHaveBeenCalledWith(interaction);
-    });
+    expect(encryptCommand.execute).toHaveBeenCalledWith(interaction);
+  });
 
-    it('dispatches decrypt subcommand', async () => {
-        const interaction = makeInteraction();
-        interaction.options.getSubcommand = jest.fn().mockReturnValue('decrypt');
+  it('dispatches decrypt subcommand', async () => {
+    const interaction = makeInteraction();
+    interaction.options.getSubcommand = jest.fn().mockReturnValue('decrypt');
 
-        await command.execute(interaction);
+    await command.execute(interaction);
 
-        expect(decryptCommand.execute).toHaveBeenCalledWith(interaction);
-    });
+    expect(decryptCommand.execute).toHaveBeenCalledWith(interaction);
+  });
 
-    it('replies unknown for unknown subcommand', async () => {
-        const interaction = makeInteraction();
-        interaction.options.getSubcommand = jest.fn().mockReturnValue('unknown');
+  it('replies unknown for unknown subcommand', async () => {
+    const interaction = makeInteraction();
+    interaction.options.getSubcommand = jest.fn().mockReturnValue('unknown');
 
-        await command.execute(interaction);
+    await command.execute(interaction);
 
-        expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({ content: i18n.t('common.unknownSubcommand') }));
-    });
+    expect(interaction.reply).toHaveBeenCalledWith(
+      expect.objectContaining({ content: i18n.t('common.unknownSubcommand') }),
+    );
+  });
 });

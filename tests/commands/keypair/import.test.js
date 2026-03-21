@@ -3,82 +3,84 @@ jest.mock('discord.js', () => require('../../helpers/discordMock'));
 jest.mock('../../../database/management/services/keypairService');
 jest.mock('../../../utils/factory/EmbedBuilderFactory');
 jest.mock('../../../utils/provisioning/ConstantProvisioning', () => ({
-    UUID_RE: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+  UUID_RE: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
 }));
 
-const keypairService      = require('../../../database/management/services/keypairService');
+const keypairService = require('../../../database/management/services/keypairService');
 const embedBuilderFactory = require('../../../utils/factory/EmbedBuilderFactory');
 const { makeInteraction, makeEmbed } = require('../../helpers/commandHelpers');
-const i18n    = require('../../../utils/services/I18nService');
+const i18n = require('../../../utils/services/I18nService');
 const command = require('../../../commands/keypair/import');
 
 let mockEmbed;
 
 beforeEach(() => {
-    jest.clearAllMocks();
-    mockEmbed = makeEmbed();
-    embedBuilderFactory.create = jest.fn().mockReturnValue(mockEmbed);
+  jest.clearAllMocks();
+  mockEmbed = makeEmbed();
+  embedBuilderFactory.create = jest.fn().mockReturnValue(mockEmbed);
 });
 
 describe('keypair import', () => {
-    it('rejects invalid UUID format', async () => {
-        const interaction = makeInteraction();
-        interaction.options.getString.mockImplementation((key) => {
-            if (key === 'id')       return 'not-a-uuid';
-            if (key === 'password') return 'pass123';
-            return null;
-        });
-
-        await command.execute(interaction);
-
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('common.errors.invalidKeypairIdFormat'));
-        expect(keypairService.importKeypair).not.toHaveBeenCalled();
+  it('rejects invalid UUID format', async () => {
+    const interaction = makeInteraction();
+    interaction.options.getString.mockImplementation((key) => {
+      if (key === 'id') return 'not-a-uuid';
+      if (key === 'password') return 'pass123';
+      return null;
     });
 
-    it('imports successfully', async () => {
-        const interaction = makeInteraction();
-        const validId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
-        interaction.options.getString.mockImplementation((key) => {
-            if (key === 'id')       return validId;
-            if (key === 'password') return 'pass123';
-            return null;
-        });
-        keypairService.importKeypair = jest.fn().mockResolvedValue({ success: true, name: 'imported', id: validId });
+    await command.execute(interaction);
 
-        await command.execute(interaction);
+    expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('common.errors.invalidKeypairIdFormat'));
+    expect(keypairService.importKeypair).not.toHaveBeenCalled();
+  });
 
-        expect(mockEmbed.setTitle).toHaveBeenCalledWith(i18n.t('keypair.import.title'));
+  it('imports successfully', async () => {
+    const interaction = makeInteraction();
+    const validId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+    interaction.options.getString.mockImplementation((key) => {
+      if (key === 'id') return validId;
+      if (key === 'password') return 'pass123';
+      return null;
     });
+    keypairService.importKeypair = jest.fn().mockResolvedValue({ success: true, name: 'imported', id: validId });
 
-    it('shows failure reason', async () => {
-        const interaction = makeInteraction();
-        const validId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
-        interaction.options.getString.mockImplementation((key) => {
-            if (key === 'id')       return validId;
-            if (key === 'password') return 'wrongpass';
-            return null;
-        });
-        keypairService.importKeypair = jest.fn().mockResolvedValue({ success: false, reason: i18n.t('keypair.service.incorrectPassword') });
+    await command.execute(interaction);
 
-        await command.execute(interaction);
+    expect(mockEmbed.setTitle).toHaveBeenCalledWith(i18n.t('keypair.import.title'));
+  });
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('keypair.service.incorrectPassword'));
+  it('shows failure reason', async () => {
+    const interaction = makeInteraction();
+    const validId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+    interaction.options.getString.mockImplementation((key) => {
+      if (key === 'id') return validId;
+      if (key === 'password') return 'wrongpass';
+      return null;
     });
+    keypairService.importKeypair = jest
+      .fn()
+      .mockResolvedValue({ success: false, reason: i18n.t('keypair.service.incorrectPassword') });
 
-    it('imports with a custom name', async () => {
-        const interaction = makeInteraction();
-        const validId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
-        interaction.options.getString.mockImplementation((key) => {
-            if (key === 'id')       return validId;
-            if (key === 'password') return 'pass123';
-            if (key === 'name')     return 'colleague-key';
-            return null;
-        });
-        keypairService.importKeypair = jest.fn().mockResolvedValue({ success: true, name: 'colleague-key', id: validId });
+    await command.execute(interaction);
 
-        await command.execute(interaction);
+    expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('keypair.service.incorrectPassword'));
+  });
 
-        expect(keypairService.importKeypair).toHaveBeenCalledWith('user-123', validId, 'pass123', 'colleague-key');
-        expect(mockEmbed.setTitle).toHaveBeenCalledWith('Keypair Imported');
+  it('imports with a custom name', async () => {
+    const interaction = makeInteraction();
+    const validId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+    interaction.options.getString.mockImplementation((key) => {
+      if (key === 'id') return validId;
+      if (key === 'password') return 'pass123';
+      if (key === 'name') return 'colleague-key';
+      return null;
     });
+    keypairService.importKeypair = jest.fn().mockResolvedValue({ success: true, name: 'colleague-key', id: validId });
+
+    await command.execute(interaction);
+
+    expect(keypairService.importKeypair).toHaveBeenCalledWith('user-123', validId, 'pass123', 'colleague-key');
+    expect(mockEmbed.setTitle).toHaveBeenCalledWith('Keypair Imported');
+  });
 });
