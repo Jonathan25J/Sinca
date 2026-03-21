@@ -1,5 +1,6 @@
-const dbm  = require('../databaseManagement');
-const i18n = require('../../../utils/services/I18nService');
+const dbm                   = require('../databaseManagement');
+const i18n                  = require('../../../utils/services/I18nService');
+const serviceInputValidator = require('../../../utils/helpers/ServiceInputValidator');
 
 /**
  * KeymappingService manages user-defined keymappings — named aliases that
@@ -18,6 +19,9 @@ class KeymappingService {
      * @throws {Error} If a unique constraint violation occurs (duplicate name).
      */
     async createKeymapping(userId, name, keypairId) {
+        serviceInputValidator.assertSnowflake(userId);
+        serviceInputValidator.assertName(name);
+        serviceInputValidator.assertUuid(keypairId, 'keypairId');
         return dbm.withClient(async (client) => {
             const rows = await dbm.executeQuery(
                 client,
@@ -36,6 +40,7 @@ class KeymappingService {
      * @returns {Promise<object[]>} Array of keymapping rows.
      */
     async listKeymappings(userId) {
+        serviceInputValidator.assertSnowflake(userId);
         return dbm.withClient((client) =>
             dbm.executeQuery(
                 client,
@@ -56,6 +61,8 @@ class KeymappingService {
      * @returns {Promise<{ success: boolean, reason?: string }>}
      */
     async removeKeymapping(userId, name) {
+        serviceInputValidator.assertSnowflake(userId);
+        serviceInputValidator.assertName(name);
         return dbm.withClient(async (client) => {
             const rows = await dbm.executeQuery(
                 client,
@@ -86,6 +93,8 @@ class KeymappingService {
      * @returns {Promise<object|null>} The keymapping row, or null if not found.
      */
     async getKeymappingByName(userId, name) {
+        serviceInputValidator.assertSnowflake(userId);
+        serviceInputValidator.assertName(name);
         return dbm.withClient((client) =>
             dbm.executeQuery(
                 client,
@@ -104,6 +113,9 @@ class KeymappingService {
      * @returns {Promise<{ success: boolean, reason?: string }>}
      */
     async renameKeymapping(userId, oldName, newName) {
+        serviceInputValidator.assertSnowflake(userId);
+        serviceInputValidator.assertName(oldName, 'oldName');
+        serviceInputValidator.assertName(newName, 'newName');
         return dbm.withClient(async (client) => {
             const rows = await dbm.executeQuery(
                 client,

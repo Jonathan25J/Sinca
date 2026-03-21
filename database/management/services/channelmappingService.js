@@ -1,5 +1,6 @@
-const dbm  = require('../databaseManagement');
-const i18n = require('../../../utils/services/I18nService');
+const dbm                   = require('../databaseManagement');
+const i18n                  = require('../../../utils/services/I18nService');
+const serviceInputValidator = require('../../../utils/helpers/ServiceInputValidator');
 
 /**
  * ChannelmappingService manages per-channel keypair configurations.
@@ -23,6 +24,12 @@ class ChannelmappingService {
      * @returns {Promise<{ success: boolean, reason?: string, id?: string, isDefault?: boolean }>}
      */
     async createChannelMapping(userId, name, channelId, senderKeypairId, receiverKeypairId, receiverKeymappingId) {
+        serviceInputValidator.assertSnowflake(userId);
+        serviceInputValidator.assertName(name);
+        serviceInputValidator.assertSnowflake(channelId, 'channelId');
+        serviceInputValidator.assertUuid(senderKeypairId, 'senderKeypairId');
+        if (receiverKeypairId) serviceInputValidator.assertUuid(receiverKeypairId, 'receiverKeypairId');
+        if (receiverKeymappingId) serviceInputValidator.assertUuid(receiverKeymappingId, 'receiverKeymappingId');
         return dbm.withTransaction(async (client) => {
             const existing = await dbm.executeQuery(
                 client,
@@ -56,6 +63,8 @@ class ChannelmappingService {
      * @returns {Promise<object|null>} The channelmapping row, or null if not found.
      */
     async getChannelMapping(userId, channelId) {
+        serviceInputValidator.assertSnowflake(userId);
+        serviceInputValidator.assertSnowflake(channelId, 'channelId');
         return dbm.withClient((client) =>
             dbm.executeQuery(
                 client,
@@ -74,6 +83,8 @@ class ChannelmappingService {
      * @returns {Promise<object|null>} The channelmapping row, or null if not found.
      */
     async getChannelMappingByName(userId, name) {
+        serviceInputValidator.assertSnowflake(userId);
+        serviceInputValidator.assertName(name);
         return dbm.withClient((client) =>
             dbm.executeQuery(
                 client,
@@ -92,6 +103,7 @@ class ChannelmappingService {
      * @returns {Promise<object[]>} Array of enriched channelmapping rows.
      */
     async listChannelMappings(userId) {
+        serviceInputValidator.assertSnowflake(userId);
         return dbm.withClient((client) =>
             dbm.executeQuery(
                 client,
@@ -125,6 +137,8 @@ class ChannelmappingService {
      * @returns {Promise<{ success: boolean, reason?: string }>}
      */
     async removeChannelMapping(userId, name) {
+        serviceInputValidator.assertSnowflake(userId);
+        serviceInputValidator.assertName(name);
         return dbm.withTransaction(async (client) => {
             const rows = await dbm.executeQuery(
                 client,
@@ -168,6 +182,11 @@ class ChannelmappingService {
      * @returns {Promise<{ success: boolean, reason?: string }>}
      */
     async editChannelMapping(userId, name, newName, senderKeypairId, receiverData, isDefault) {
+        serviceInputValidator.assertSnowflake(userId);
+        serviceInputValidator.assertName(name);
+        if (newName !== null) serviceInputValidator.assertName(newName, 'newName');
+        if (senderKeypairId !== undefined) serviceInputValidator.assertUuid(senderKeypairId, 'senderKeypairId');
+        if (receiverData !== null && receiverData !== undefined) serviceInputValidator.assertUuid(receiverData.keypairId, 'receiverData.keypairId');
         return dbm.withTransaction(async (client) => {
             const existing = await dbm.executeQuery(
                 client,

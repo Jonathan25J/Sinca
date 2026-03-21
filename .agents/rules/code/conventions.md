@@ -110,6 +110,17 @@ User provisioning (default + daily keypairs) is handled **once** per interaction
 
 Use `utils/helpers/CommandValidationHelper.js` for common option validation (e.g. `validateNameOrId`). Do not duplicate validation logic across commands.
 
+### Database Service Input Validation
+
+All public database service methods validate their inputs at the entry point using `utils/helpers/ServiceInputValidator.js`:
+
+- **Discord snowflake IDs** (`userId`, `channelId`): call `serviceInputValidator.assertSnowflake(value, label)`.
+- **UUIDs** (`keypairId`, `keymappingId`, etc.): call `serviceInputValidator.assertUuid(value, label)`.
+- **Names**: call `serviceInputValidator.assertName(value, label)` to reject empty or excessively long strings.
+- Optional UUID/name parameters (e.g. `receiverKeypairId`) are validated only when the value is not `null`/`undefined`.
+
+These are defensive programmer-error guards — they throw `Error` with `code: 'INVALID_INPUT'` and are never expected to fire in production (the command layer validates user input before calling services). Do **not** use i18n messages for these errors.
+
 ## Internationalization (i18n)
 
 All user-facing strings must be defined in `locales/en.json` and accessed via `I18nService.t(key, replacements)`. Never hardcode user-facing text in source or test files.

@@ -1,5 +1,6 @@
-const dbm    = require('../databaseManagement');
-const logger = require('../../../logger');
+const dbm                  = require('../databaseManagement');
+const logger               = require('../../../logger');
+const serviceInputValidator = require('../../../utils/helpers/ServiceInputValidator');
 
 class UserService {
 
@@ -10,6 +11,7 @@ class UserService {
    * @returns {Promise<boolean>} True if the row was created; false if it already existed.
    */
   async createUser(userId) {
+    serviceInputValidator.assertSnowflake(userId);
     return dbm.withClient(async (client) => {
       const result = await dbm.executeQuery(
         client,
@@ -34,6 +36,7 @@ class UserService {
    * @returns {Promise<object|null>} The user row, or null if not found.
    */
   async getUserById(userId) {
+    serviceInputValidator.assertSnowflake(userId);
     return dbm.withClient(async (client) => {
       const result = await dbm.executeQuery(
         client,
@@ -58,6 +61,7 @@ class UserService {
    * @returns {Promise<boolean>} True if auto-decrypt is enabled; false otherwise.
    */
   async getAutoDecrypt(userId) {
+    serviceInputValidator.assertSnowflake(userId);
     return dbm.withClient(async (client) => {
       const rows = await dbm.executeQuery(
         client,
@@ -76,6 +80,7 @@ class UserService {
    * @returns {Promise<void>}
    */
   async setAutoDecrypt(userId, enabled) {
+    serviceInputValidator.assertSnowflake(userId);
     return dbm.withClient((client) =>
       dbm.executeQuery(
         client,
