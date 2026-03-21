@@ -1,5 +1,6 @@
-const dbm    = require('../databaseManagement');
-const logger = require('../../../logger');
+const dbm                  = require('../databaseManagement');
+const logger               = require('../../../logger');
+const serviceInputValidator = require('../../../utils/helpers/ServiceInputValidator');
 
 class UserService {
 
@@ -10,21 +11,18 @@ class UserService {
    * @returns {Promise<boolean>} True if the row was created; false if it already existed.
    */
   async createUser(userId) {
-    return dbm.withClient(async (client) => {
-      const result = await dbm.executeQuery(
-        client,
-        'INSERT INTO discord_user (id) VALUES ($1) ON CONFLICT (id) DO NOTHING RETURNING *;',
-        [userId],
-      );
+    const result = await dbm.query(
+      'INSERT INTO discord_user (id) VALUES ($1) ON CONFLICT (id) DO NOTHING RETURNING *;',
+      [userId],
+    );
 
-      if (result && result.length > 0) {
-        logger.debug('User created:', result[0]);
-      } else {
-        logger.debug('User already exists or no rows were returned.');
-      }
+    if (result && result.length > 0) {
+      logger.debug('User created:', result[0]);
+    } else {
+      logger.debug('User already exists or no rows were returned.');
+    }
 
-      return result && result.length > 0;
-    });
+    return result && result.length > 0;
   }
 
   /**
@@ -34,21 +32,18 @@ class UserService {
    * @returns {Promise<object|null>} The user row, or null if not found.
    */
   async getUserById(userId) {
-    return dbm.withClient(async (client) => {
-      const result = await dbm.executeQuery(
-        client,
-        'SELECT * FROM discord_user WHERE id = $1;',
-        [userId],
-      );
+    const result = await dbm.query(
+      'SELECT * FROM discord_user WHERE id = $1;',
+      [userId],
+    );
 
-      if (result && result.length > 0) {
-        logger.debug('User found:', result[0]);
-      } else {
-        logger.debug('User not found');
-      }
+    if (result && result.length > 0) {
+      logger.debug('User found:', result[0]);
+    } else {
+      logger.debug('User not found');
+    }
 
-      return result && result.length > 0 ? result[0] : null;
-    });
+    return result && result.length > 0 ? result[0] : null;
   }
 
   /**
@@ -58,14 +53,11 @@ class UserService {
    * @returns {Promise<boolean>} True if auto-decrypt is enabled; false otherwise.
    */
   async getAutoDecrypt(userId) {
-    return dbm.withClient(async (client) => {
-      const rows = await dbm.executeQuery(
-        client,
-        'SELECT auto_decrypt FROM discord_user WHERE id = $1',
-        [userId],
-      );
-      return rows[0]?.auto_decrypt ?? false;
-    });
+    const rows = await dbm.query(
+      'SELECT auto_decrypt FROM discord_user WHERE id = $1',
+      [userId],
+    );
+    return rows[0]?.auto_decrypt ?? false;
   }
 
   /**
@@ -76,17 +68,19 @@ class UserService {
    * @returns {Promise<void>}
    */
   async setAutoDecrypt(userId, enabled) {
-    return dbm.withClient((client) =>
-      dbm.executeQuery(
-        client,
-        'UPDATE discord_user SET auto_decrypt = $1 WHERE id = $2',
-        [enabled, userId],
-      ),
+    return dbm.query(
+      'UPDATE discord_user SET auto_decrypt = $1 WHERE id = $2',
+      [enabled, userId],
     );
   }
 
 }
 
-const userService = new UserService();
+const userService = serviceInputValidator.decorate(new UserService(), {
+  createUser:     [(v) => serviceInputValidator.assertSnowflake(v)],
+  getUserById:    [(v) => serviceInputValidator.assertSnowflake(v)],
+  getAutoDecrypt: [(v) => serviceInputValidator.assertSnowflake(v)],
+  setAutoDecrypt: [(v) => serviceInputValidator.assertSnowflake(v)],
+});
 
 module.exports = userService;

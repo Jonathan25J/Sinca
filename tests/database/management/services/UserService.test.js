@@ -5,6 +5,8 @@ const { _mockClient: mockClient } = require('pg');
 const db = require('../../../../database/management/databaseManagement');
 const userService = require('../../../../database/management/services/userService');
 
+const { USER_ID } = require('../../../helpers/TestIdsProvisioning');
+
 describe('UserService', () => {
     beforeEach(() => {
         mockClient.query.mockReset();
@@ -17,14 +19,14 @@ describe('UserService', () => {
     // -------------------------------------------------------------------------
     describe('createUser', () => {
         it('returns true when a new user is created', async () => {
-            mockClient.query.mockResolvedValueOnce({ rows: [{ id: 'u1' }] }); // INSERT returns row
-            const result = await userService.createUser('u1');
+            mockClient.query.mockResolvedValueOnce({ rows: [{ id: USER_ID }] }); // INSERT returns row
+            const result = await userService.createUser(USER_ID);
             expect(result).toBe(true);
         });
 
         it('returns false when the user already exists (INSERT returns no rows)', async () => {
             mockClient.query.mockResolvedValueOnce({ rows: [] }); // ON CONFLICT DO NOTHING
-            const result = await userService.createUser('u1');
+            const result = await userService.createUser(USER_ID);
             expect(result).toBe(false);
         });
     });
@@ -34,15 +36,15 @@ describe('UserService', () => {
     // -------------------------------------------------------------------------
     describe('getUserById', () => {
         it('returns the user row when found', async () => {
-            const row = { id: 'u1', auto_decrypt: false };
+            const row = { id: USER_ID, auto_decrypt: false };
             mockClient.query.mockResolvedValueOnce({ rows: [row] });
-            const result = await userService.getUserById('u1');
+            const result = await userService.getUserById(USER_ID);
             expect(result).toEqual(row);
         });
 
         it('returns null when not found', async () => {
             mockClient.query.mockResolvedValueOnce({ rows: [] });
-            const result = await userService.getUserById('u999');
+            const result = await userService.getUserById('999999999999999999');
             expect(result).toBeNull();
         });
     });
@@ -53,13 +55,13 @@ describe('UserService', () => {
     describe('getAutoDecrypt', () => {
         it('returns the auto_decrypt flag from the DB', async () => {
             mockClient.query.mockResolvedValueOnce({ rows: [{ auto_decrypt: true }] });
-            const result = await userService.getAutoDecrypt('u1');
+            const result = await userService.getAutoDecrypt(USER_ID);
             expect(result).toBe(true);
         });
 
         it('returns false when no row exists', async () => {
             mockClient.query.mockResolvedValueOnce({ rows: [] });
-            const result = await userService.getAutoDecrypt('u_missing');
+            const result = await userService.getAutoDecrypt('999999999999999999');
             expect(result).toBe(false);
         });
     });
@@ -70,10 +72,10 @@ describe('UserService', () => {
     describe('setAutoDecrypt', () => {
         it('executes an UPDATE query with the correct values', async () => {
             mockClient.query.mockResolvedValueOnce({ rows: [] });
-            await userService.setAutoDecrypt('u1', true);
+            await userService.setAutoDecrypt(USER_ID, true);
             expect(mockClient.query).toHaveBeenCalledWith(
                 expect.stringContaining('UPDATE discord_user'),
-                [true, 'u1'],
+                [true, USER_ID],
             );
         });
     });

@@ -1,5 +1,6 @@
-const dbm  = require('../databaseManagement');
-const i18n = require('../../../utils/services/I18nService');
+const dbm                   = require('../databaseManagement');
+const i18n                  = require('../../../utils/services/I18nService');
+const serviceInputValidator = require('../../../utils/helpers/ServiceInputValidator');
 
 /**
  * ChannelmappingService manages per-channel keypair configurations.
@@ -56,14 +57,12 @@ class ChannelmappingService {
      * @returns {Promise<object|null>} The channelmapping row, or null if not found.
      */
     async getChannelMapping(userId, channelId) {
-        return dbm.withClient((client) =>
-            dbm.executeQuery(
-                client,
-                `SELECT id, channel_id, sender_keypair_id, receiver_keypair_id, receiver_keymapping_id, is_default
-                 FROM channelmapping WHERE user_id = $1 AND channel_id = $2 AND is_default = TRUE`,
-                [userId, channelId],
-            ).then(rows => rows[0] ?? null),
+        const rows = await dbm.query(
+            `SELECT id, channel_id, sender_keypair_id, receiver_keypair_id, receiver_keymapping_id, is_default
+             FROM channelmapping WHERE user_id = $1 AND channel_id = $2 AND is_default = TRUE`,
+            [userId, channelId],
         );
+        return rows[0] ?? null;
     }
 
     /**
@@ -74,14 +73,12 @@ class ChannelmappingService {
      * @returns {Promise<object|null>} The channelmapping row, or null if not found.
      */
     async getChannelMappingByName(userId, name) {
-        return dbm.withClient((client) =>
-            dbm.executeQuery(
-                client,
-                `SELECT id, name, channel_id, sender_keypair_id, receiver_keypair_id, receiver_keymapping_id, is_default
-                 FROM channelmapping WHERE user_id = $1 AND name = $2`,
-                [userId, name],
-            ).then(rows => rows[0] ?? null),
+        const rows = await dbm.query(
+            `SELECT id, name, channel_id, sender_keypair_id, receiver_keypair_id, receiver_keymapping_id, is_default
+             FROM channelmapping WHERE user_id = $1 AND name = $2`,
+            [userId, name],
         );
+        return rows[0] ?? null;
     }
 
     /**
@@ -92,27 +89,24 @@ class ChannelmappingService {
      * @returns {Promise<object[]>} Array of enriched channelmapping rows.
      */
     async listChannelMappings(userId) {
-        return dbm.withClient((client) =>
-            dbm.executeQuery(
-                client,
-                `SELECT cm.id,
-                        cm.channel_id,
-                        cm.name,
-                        cm.is_default,
-                        cm.sender_keypair_id,
-                        sk.name  AS sender_keypair_name,
-                        cm.receiver_keypair_id,
-                        rk.name  AS receiver_keypair_name,
-                        cm.receiver_keymapping_id,
-                        km.name  AS receiver_keymapping_name
-                 FROM channelmapping cm
-                 JOIN keypair sk ON sk.id = cm.sender_keypair_id
-                 LEFT JOIN keypair rk ON rk.id = cm.receiver_keypair_id
-                 LEFT JOIN keymapping km ON km.id = cm.receiver_keymapping_id
-                 WHERE cm.user_id = $1
-                 ORDER BY cm.channel_id ASC, cm.is_default DESC, cm.created_at ASC`,
-                [userId],
-            ),
+        return dbm.query(
+            `SELECT cm.id,
+                    cm.channel_id,
+                    cm.name,
+                    cm.is_default,
+                    cm.sender_keypair_id,
+                    sk.name  AS sender_keypair_name,
+                    cm.receiver_keypair_id,
+                    rk.name  AS receiver_keypair_name,
+                    cm.receiver_keymapping_id,
+                    km.name  AS receiver_keymapping_name
+             FROM channelmapping cm
+             JOIN keypair sk ON sk.id = cm.sender_keypair_id
+             LEFT JOIN keypair rk ON rk.id = cm.receiver_keypair_id
+             LEFT JOIN keymapping km ON km.id = cm.receiver_keymapping_id
+             WHERE cm.user_id = $1
+             ORDER BY cm.channel_id ASC, cm.is_default DESC, cm.created_at ASC`,
+            [userId],
         );
     }
 
@@ -229,5 +223,25 @@ class ChannelmappingService {
 
 }
 
-const channelmappingService = new ChannelmappingService();
+const channelmappingService = serviceInputValidator.decorate(new ChannelmappingService(), {
+    createChannelMapping:    [
+        (v) => serviceInputValidator.assertSnowflake(v),
+        (v) => serviceInputValidator.assertName(v),
+        (v) => serviceInputValidator.assertSnowflake(v, 'channelId'),
+        (v) => serviceInputValidator.assertUuid(v, 'senderKeypairId'),
+        (v) => { if (v) serviceInputValidator.assertUuid(v, 'receiverKeypairId'); },
+        (v) => { if (v) serviceInputValidator.assertUuid(v, 'receiverKeymappingId'); },
+    ],
+    getChannelMapping:       [(v) => serviceInputValidator.assertSnowflake(v), (v) => serviceInputValidator.assertSnowflake(v, 'channelId')],
+    getChannelMappingByName: [(v) => serviceInputValidator.assertSnowflake(v), (v) => serviceInputValidator.assertName(v)],
+    listChannelMappings:     [(v) => serviceInputValidator.assertSnowflake(v)],
+    removeChannelMapping:    [(v) => serviceInputValidator.assertSnowflake(v), (v) => serviceInputValidator.assertName(v)],
+    editChannelMapping:      [
+        (v) => serviceInputValidator.assertSnowflake(v),
+        (v) => serviceInputValidator.assertName(v),
+        (v) => { if (v !== null) serviceInputValidator.assertName(v, 'newName'); },
+        (v) => { if (v !== undefined) serviceInputValidator.assertUuid(v, 'senderKeypairId'); },
+        (v) => { if (v != null) serviceInputValidator.assertUuid(v.keypairId, 'receiverData.keypairId'); },
+    ],
+});
 module.exports = channelmappingService;

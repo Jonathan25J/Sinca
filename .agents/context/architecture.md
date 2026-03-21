@@ -35,6 +35,7 @@ utils/
   helpers/
     CommandValidationHelper.js # Shared slash-command validation helpers (e.g. validateNameOrId)
     MessageContextHelper.js    # Shared singleton helper for context menu commands — fetchTargetMessage, resolveKeypairByName
+    ServiceInputValidator.js   # Reusable service-layer input validator — assertSnowflake, assertUuid, assertName
 commands/
   utility/              # Slash command modules (one file per command)
   keypair/
@@ -116,6 +117,7 @@ database/
 | `I18nService.js` | Singleton internationalization service. Loads locale JSON files from `locales/`, resolves dot-separated keys via `t(key, replacements)`, and supports `{{placeholder}}` token substitution. All user-facing strings are centralised in `locales/en.json`. `setLocale(locale)` switches the active language at runtime. |
 | `UserProvisioning.js` | Singleton called once per interaction in `interactionCreate.js`. Maintains an in-memory `Map<userId, dateString>` cache; on first call each calendar day it invokes `keypairService.provisionUserKeypairs(userId)` to ensure default and daily keypairs exist, then caches the result so subsequent interactions skip the database round-trip. |
 | `CommandValidationHelper.js` | Singleton exposing shared validation helpers for slash commands. `validateNameOrId(interaction, name, id)` checks mutual exclusivity, sends an error embed if invalid, and returns a boolean. |
+| `ServiceInputValidator.js` | Singleton exposing defensive input-format guards for database service methods. Throws `Error` with `code: 'INVALID_INPUT'` on failure. `assertSnowflake(value, label)` validates a Discord snowflake ID (17–19 decimal digits); `assertUuid(value, label)` validates a UUID using `ConstantProvisioning.UUID_RE`; `assertName(value, label)` validates a non-empty string of at most 100 characters. Each public service method calls the relevant guards before touching the database. |
 | `MessageContextHelper.js` | Shared singleton helper for context menu commands. `fetchTargetMessage` fetches the source message from a channel. `resolveKeypairByName` looks up a keypair by name and replies with an error embed on failure. |
 | `Constants.js` | Singleton holding shared constants: `UUID_RE`, `RESERVED_NAMES`, `MAX_PLAINTEXT_LEN`. Lives in `utils/provisioning/`. |
 | `SecretsProvisioning.js` | Singleton that loads all application configuration at startup. Calls `dotenv` for non-sensitive values, then reads 4 Docker secret files (`APP_TOKEN`, `APP_CLIENT_ID`, `KEY_ENCRYPTION_KEY`, `POSTGRES_PASSWORD`) from `SECRETS_DIR` (`/run/secrets` in Docker; `./secrets` locally via `.env`). |

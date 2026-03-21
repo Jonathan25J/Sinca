@@ -6,6 +6,8 @@ const db = require('../../../../database/management/databaseManagement');
 const keymappingService = require('../../../../database/management/services/keymappingService');
 const i18n = require('../../../../utils/services/I18nService');
 
+const { USER_ID, KP_ID_1, KP_ID_2, KM_ID_1, KM_ID_2 } = require('../../../helpers/TestIdsProvisioning');
+
 function queueQueryResults(...results) {
     mockClient.query.mockReset();
     mockClient.release.mockReset();
@@ -27,14 +29,14 @@ describe('KeymappingService', () => {
     // -------------------------------------------------------------------------
     describe('createKeymapping', () => {
         it('returns the new keymapping UUID', async () => {
-            queueQueryResults([{ id: 'km-uuid' }]);
-            const id = await keymappingService.createKeymapping('u1', 'myalias', 'kp-uuid');
-            expect(id).toBe('km-uuid');
+            queueQueryResults([{ id: KM_ID_1 }]);
+            const id = await keymappingService.createKeymapping(USER_ID, 'myalias', KP_ID_1);
+            expect(id).toBe(KM_ID_1);
         });
 
         it('rethrows unexpected database errors', async () => {
             queueQueryResults(new Error('db fail'));
-            await expect(keymappingService.createKeymapping('u1', 'name', 'kp-id')).rejects.toThrow('db fail');
+            await expect(keymappingService.createKeymapping(USER_ID, 'name', KP_ID_1)).rejects.toThrow('db fail');
         });
     });
 
@@ -44,17 +46,17 @@ describe('KeymappingService', () => {
     describe('listKeymappings', () => {
         it('returns an array of keymapping rows', async () => {
             const rows = [
-                { id: 'km1', name: 'alice', keypair_id: 'kp1' },
-                { id: 'km2', name: 'bob',   keypair_id: 'kp2' },
+                { id: KM_ID_1, name: 'alice', keypair_id: KP_ID_1 },
+                { id: KM_ID_2, name: 'bob',   keypair_id: KP_ID_2 },
             ];
             queueQueryResults(rows);
-            const result = await keymappingService.listKeymappings('u1');
+            const result = await keymappingService.listKeymappings(USER_ID);
             expect(result).toEqual(rows);
         });
 
         it('returns an empty array when no keymappings exist', async () => {
             queueQueryResults([]);
-            const result = await keymappingService.listKeymappings('u1');
+            const result = await keymappingService.listKeymappings(USER_ID);
             expect(result).toEqual([]);
         });
     });
@@ -65,26 +67,26 @@ describe('KeymappingService', () => {
     describe('removeKeymapping', () => {
         it('removes the keymapping and returns success', async () => {
             queueQueryResults(
-                [{ id: 'km1' }],    // SELECT keymapping
+                [{ id: KM_ID_1 }],  // SELECT keymapping
                 [],                  // SELECT channelmapping usage → none
                 [],                  // DELETE
             );
-            const result = await keymappingService.removeKeymapping('u1', 'myalias');
+            const result = await keymappingService.removeKeymapping(USER_ID, 'myalias');
             expect(result).toEqual({ success: true });
         });
 
         it('returns failure when keymapping is not found', async () => {
             queueQueryResults([]);
-            const result = await keymappingService.removeKeymapping('u1', 'missing');
+            const result = await keymappingService.removeKeymapping(USER_ID, 'missing');
             expect(result).toEqual({ success: false, reason: i18n.t('keymapping.service.notFound') });
         });
 
         it('returns failure when keymapping is referenced by a channelmapping', async () => {
             queueQueryResults(
-                [{ id: 'km1' }],  // SELECT keymapping
-                [{ '1': 1 }],      // SELECT channelmapping usage → referenced
+                [{ id: KM_ID_1 }],  // SELECT keymapping
+                [{ '1': 1 }],        // SELECT channelmapping usage → referenced
             );
-            const result = await keymappingService.removeKeymapping('u1', 'myalias');
+            const result = await keymappingService.removeKeymapping(USER_ID, 'myalias');
             expect(result).toEqual({
                 success: false,
                 reason: i18n.t('keymapping.service.inUseByChannelMapping'),
@@ -97,15 +99,15 @@ describe('KeymappingService', () => {
     // -------------------------------------------------------------------------
     describe('getKeymappingByName', () => {
         it('returns the keymapping row when found', async () => {
-            const row = { id: 'km1', name: 'alice', keypair_id: 'kp1' };
+            const row = { id: KM_ID_1, name: 'alice', keypair_id: KP_ID_1 };
             queueQueryResults([row]);
-            const result = await keymappingService.getKeymappingByName('u1', 'alice');
+            const result = await keymappingService.getKeymappingByName(USER_ID, 'alice');
             expect(result).toEqual(row);
         });
 
         it('returns null when not found', async () => {
             queueQueryResults([]);
-            const result = await keymappingService.getKeymappingByName('u1', 'unknown');
+            const result = await keymappingService.getKeymappingByName(USER_ID, 'unknown');
             expect(result).toBeNull();
         });
     });
@@ -116,30 +118,30 @@ describe('KeymappingService', () => {
     describe('renameKeymapping', () => {
         it('renames and returns success', async () => {
             queueQueryResults(
-                [{ id: 'km1' }], // SELECT keymapping
-                [],               // UPDATE
+                [{ id: KM_ID_1 }], // SELECT keymapping
+                [],                 // UPDATE
             );
-            const result = await keymappingService.renameKeymapping('u1', 'old', 'new');
+            const result = await keymappingService.renameKeymapping(USER_ID, 'old', 'new');
             expect(result).toEqual({ success: true });
         });
 
         it('returns failure when keymapping is not found', async () => {
             queueQueryResults([]);
-            const result = await keymappingService.renameKeymapping('u1', 'missing', 'new');
+            const result = await keymappingService.renameKeymapping(USER_ID, 'missing', 'new');
             expect(result).toEqual({ success: false, reason: i18n.t('keymapping.service.notFound') });
         });
 
         it('returns failure on unique constraint violation', async () => {
             const dupErr = Object.assign(new Error('dup'), { code: '23505' });
-            queueQueryResults([{ id: 'km1' }], dupErr);
-            const result = await keymappingService.renameKeymapping('u1', 'old', 'existing');
+            queueQueryResults([{ id: KM_ID_1 }], dupErr);
+            const result = await keymappingService.renameKeymapping(USER_ID, 'old', 'existing');
             expect(result).toEqual({ success: false, reason: i18n.t('keymapping.service.duplicateName', { name: 'existing' }) });
         });
 
         it('rethrows non-duplicate errors', async () => {
             const err = Object.assign(new Error('conn reset'), { code: '08006' });
-            queueQueryResults([{ id: 'km1' }], err);
-            await expect(keymappingService.renameKeymapping('u1', 'old', 'new')).rejects.toThrow('conn reset');
+            queueQueryResults([{ id: KM_ID_1 }], err);
+            await expect(keymappingService.renameKeymapping(USER_ID, 'old', 'new')).rejects.toThrow('conn reset');
         });
     });
 });

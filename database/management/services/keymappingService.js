@@ -1,5 +1,6 @@
-const dbm  = require('../databaseManagement');
-const i18n = require('../../../utils/services/I18nService');
+const dbm                   = require('../databaseManagement');
+const i18n                  = require('../../../utils/services/I18nService');
+const serviceInputValidator = require('../../../utils/helpers/ServiceInputValidator');
 
 /**
  * KeymappingService manages user-defined keymappings — named aliases that
@@ -18,15 +19,12 @@ class KeymappingService {
      * @throws {Error} If a unique constraint violation occurs (duplicate name).
      */
     async createKeymapping(userId, name, keypairId) {
-        return dbm.withClient(async (client) => {
-            const rows = await dbm.executeQuery(
-                client,
-                `INSERT INTO keymapping (user_id, name, keypair_id)
-                 VALUES ($1, $2, $3) RETURNING id`,
-                [userId, name, keypairId],
-            );
-            return rows[0].id;
-        });
+        const rows = await dbm.query(
+            `INSERT INTO keymapping (user_id, name, keypair_id)
+             VALUES ($1, $2, $3) RETURNING id`,
+            [userId, name, keypairId],
+        );
+        return rows[0].id;
     }
 
     /**
@@ -36,15 +34,12 @@ class KeymappingService {
      * @returns {Promise<object[]>} Array of keymapping rows.
      */
     async listKeymappings(userId) {
-        return dbm.withClient((client) =>
-            dbm.executeQuery(
-                client,
-                `SELECT km.id, km.name, km.keypair_id, km.created_at
-                 FROM keymapping km
-                 WHERE km.user_id = $1
-                 ORDER BY km.name ASC`,
-                [userId],
-            ),
+        return dbm.query(
+            `SELECT km.id, km.name, km.keypair_id, km.created_at
+             FROM keymapping km
+             WHERE km.user_id = $1
+             ORDER BY km.name ASC`,
+            [userId],
         );
     }
 
@@ -86,13 +81,11 @@ class KeymappingService {
      * @returns {Promise<object|null>} The keymapping row, or null if not found.
      */
     async getKeymappingByName(userId, name) {
-        return dbm.withClient((client) =>
-            dbm.executeQuery(
-                client,
-                'SELECT id, name, keypair_id FROM keymapping WHERE user_id = $1 AND name = $2',
-                [userId, name],
-            ).then(rows => rows[0] ?? null),
+        const rows = await dbm.query(
+            'SELECT id, name, keypair_id FROM keymapping WHERE user_id = $1 AND name = $2',
+            [userId, name],
         );
+        return rows[0] ?? null;
     }
 
     /**
@@ -129,5 +122,11 @@ class KeymappingService {
 
 }
 
-const keymappingService = new KeymappingService();
+const keymappingService = serviceInputValidator.decorate(new KeymappingService(), {
+    createKeymapping:    [(v) => serviceInputValidator.assertSnowflake(v), (v) => serviceInputValidator.assertName(v), (v) => serviceInputValidator.assertUuid(v, 'keypairId')],
+    listKeymappings:     [(v) => serviceInputValidator.assertSnowflake(v)],
+    removeKeymapping:    [(v) => serviceInputValidator.assertSnowflake(v), (v) => serviceInputValidator.assertName(v)],
+    getKeymappingByName: [(v) => serviceInputValidator.assertSnowflake(v), (v) => serviceInputValidator.assertName(v)],
+    renameKeymapping:    [(v) => serviceInputValidator.assertSnowflake(v), (v) => serviceInputValidator.assertName(v, 'oldName'), (v) => serviceInputValidator.assertName(v, 'newName')],
+});
 module.exports = keymappingService;

@@ -1,10 +1,11 @@
-const dbm             = require('../databaseManagement');
-const cryptoService      = require('../../../utils/services/CryptoService');
-const passwordService = require('./passwordService');
-const userService = require('./userService');
-const logger          = require('../../../logger');
-const constantProvisioning       = require('../../../utils/provisioning/ConstantProvisioning');
-const i18n            = require('../../../utils/services/I18nService');
+const dbm                   = require('../databaseManagement');
+const cryptoService         = require('../../../utils/services/CryptoService');
+const passwordService       = require('./passwordService');
+const userService           = require('./userService');
+const logger                = require('../../../logger');
+const constantProvisioning  = require('../../../utils/provisioning/ConstantProvisioning');
+const i18n                  = require('../../../utils/services/I18nService');
+const serviceInputValidator = require('../../../utils/helpers/ServiceInputValidator');
 
 class KeypairService {
 
@@ -148,15 +149,12 @@ class KeypairService {
             throw error;
         }
         const kp = cryptoService.generateKeypair();
-        return dbm.withClient(async (client) => {
-            const rows = await dbm.executeQuery(
-                client,
-                `INSERT INTO keypair (user_id, name, public_key, private_key_enc, signing_public_key, signing_private_key_enc)
-                 VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-                [userId, name, kp.publicKey, kp.privateKeyEnc, kp.signingPublicKey, kp.signingPrivateKeyEnc],
-            );
-            return rows[0].id;
-        });
+        const rows = await dbm.query(
+            `INSERT INTO keypair (user_id, name, public_key, private_key_enc, signing_public_key, signing_private_key_enc)
+             VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+            [userId, name, kp.publicKey, kp.privateKeyEnc, kp.signingPublicKey, kp.signingPrivateKeyEnc],
+        );
+        return rows[0].id;
     }
 
     /**
@@ -166,15 +164,12 @@ class KeypairService {
      * @returns {Promise<object[]>} Array of keypair rows.
      */
     async listKeypairs(userId) {
-        return dbm.withClient((client) =>
-            dbm.executeQuery(
-                client,
-                `SELECT id, name, is_default, is_daily, is_shared, created_at
-                 FROM keypair
-                 WHERE user_id = $1
-                 ORDER BY is_default DESC, is_daily DESC, name ASC`,
-                [userId],
-            ),
+        return dbm.query(
+            `SELECT id, name, is_default, is_daily, is_shared, created_at
+             FROM keypair
+             WHERE user_id = $1
+             ORDER BY is_default DESC, is_daily DESC, name ASC`,
+            [userId],
         );
     }
 
@@ -204,13 +199,11 @@ class KeypairService {
      * @returns {Promise<object|null>} The keypair row, or null if not found.
      */
     async getKeypairByName(userId, name) {
-        return dbm.withClient((client) =>
-            dbm.executeQuery(
-                client,
-                'SELECT id, name, public_key, private_key_enc, signing_public_key, signing_private_key_enc, share_id FROM keypair WHERE user_id = $1 AND name = $2',
-                [userId, name],
-            ).then(rows => rows[0] ?? null),
+        const rows = await dbm.query(
+            'SELECT id, name, public_key, private_key_enc, signing_public_key, signing_private_key_enc, share_id FROM keypair WHERE user_id = $1 AND name = $2',
+            [userId, name],
         );
+        return rows[0] ?? null;
     }
 
     /**
@@ -220,13 +213,11 @@ class KeypairService {
      * @returns {Promise<object|null>}
      */
     async getKeypairById(id) {
-        return dbm.withClient((client) =>
-            dbm.executeQuery(
-                client,
-                'SELECT id, name, user_id, public_key, private_key_enc, signing_public_key, signing_private_key_enc, share_id FROM keypair WHERE id = $1 LIMIT 1',
-                [id],
-            ).then(rows => rows[0] ?? null),
+        const rows = await dbm.query(
+            'SELECT id, name, user_id, public_key, private_key_enc, signing_public_key, signing_private_key_enc, share_id FROM keypair WHERE id = $1 LIMIT 1',
+            [id],
         );
+        return rows[0] ?? null;
     }
 
     /**
@@ -365,15 +356,13 @@ class KeypairService {
      * @returns {Promise<object|null>} The keypair row, or null if not found.
      */
     async exportKeypair(userId, { name, id }) {
-        return dbm.withClient((client) =>
-            dbm.executeQuery(
-                client,
-                id
-                    ? 'SELECT id, name, public_key, private_key_enc, signing_public_key, signing_private_key_enc FROM keypair WHERE id = $1 AND user_id = $2'
-                    : 'SELECT id, name, public_key, private_key_enc, signing_public_key, signing_private_key_enc FROM keypair WHERE name = $1 AND user_id = $2',
-                id ? [id, userId] : [name, userId],
-            ).then(rows => rows[0] ?? null),
+        const rows = await dbm.query(
+            id
+                ? 'SELECT id, name, public_key, private_key_enc, signing_public_key, signing_private_key_enc FROM keypair WHERE id = $1 AND user_id = $2'
+                : 'SELECT id, name, public_key, private_key_enc, signing_public_key, signing_private_key_enc FROM keypair WHERE name = $1 AND user_id = $2',
+            id ? [id, userId] : [name, userId],
         );
+        return rows[0] ?? null;
     }
 
     /**
@@ -388,28 +377,39 @@ class KeypairService {
      * @returns {Promise<object|null>} Matching keypair row with `is_recipient`, or null.
      */
     async findKeypairForPayload(userId, senderKpId, recipientKpId) {
-        return dbm.withClient((client) =>
-            dbm.executeQuery(
-                client,
-                `SELECT k.id, k.name, k.private_key_enc, k.share_id,
-                        (k.id = $3
-                         OR (k.share_id IS NOT NULL AND k.share_id = $3)
-                         OR EXISTS (SELECT 1 FROM keypair rk WHERE rk.id = $3 AND rk.share_id = k.id)
-                        ) AS is_recipient
-                 FROM keypair k
-                 WHERE k.user_id = $1
-                   AND (
-                         k.id IN ($2, $3)
-                         OR (k.share_id IS NOT NULL AND k.share_id IN ($2, $3))
-                         OR EXISTS (SELECT 1 FROM keypair pk WHERE pk.id IN ($2, $3) AND pk.share_id = k.id)
-                       )
-                 LIMIT 1`,
-                [userId, senderKpId, recipientKpId],
-            ).then(rows => rows[0] ?? null),
+        const rows = await dbm.query(
+            `SELECT k.id, k.name, k.private_key_enc, k.share_id,
+                    (k.id = $3
+                     OR (k.share_id IS NOT NULL AND k.share_id = $3)
+                     OR EXISTS (SELECT 1 FROM keypair rk WHERE rk.id = $3 AND rk.share_id = k.id)
+                    ) AS is_recipient
+             FROM keypair k
+             WHERE k.user_id = $1
+               AND (
+                     k.id IN ($2, $3)
+                     OR (k.share_id IS NOT NULL AND k.share_id IN ($2, $3))
+                     OR EXISTS (SELECT 1 FROM keypair pk WHERE pk.id IN ($2, $3) AND pk.share_id = k.id)
+                   )
+             LIMIT 1`,
+            [userId, senderKpId, recipientKpId],
         );
+        return rows[0] ?? null;
     }
 
 }
 
-const keypairService = new KeypairService();
+const keypairService = serviceInputValidator.decorate(new KeypairService(), {
+    provisionUserKeypairs: [(v) => serviceInputValidator.assertSnowflake(v)],
+    createKeypair:         [(v) => serviceInputValidator.assertSnowflake(v), (v) => serviceInputValidator.assertName(v)],
+    listKeypairs:          [(v) => serviceInputValidator.assertSnowflake(v)],
+    removeKeypair:         [(v) => serviceInputValidator.assertSnowflake(v), (v) => { if (v?.id) serviceInputValidator.assertUuid(v.id, 'id'); }],
+    getKeypairByName:      [(v) => serviceInputValidator.assertSnowflake(v), (v) => serviceInputValidator.assertName(v)],
+    getKeypairById:        [(v) => serviceInputValidator.assertUuid(v, 'id')],
+    renameKeypair:         [(v) => serviceInputValidator.assertSnowflake(v), (v) => { if (v?.id) serviceInputValidator.assertUuid(v.id, 'id'); }, (v) => serviceInputValidator.assertName(v, 'newName')],
+    shareKeypair:          [(v) => serviceInputValidator.assertSnowflake(v), (v) => { if (v?.id) serviceInputValidator.assertUuid(v.id, 'id'); }],
+    stopShareKeypair:      [(v) => serviceInputValidator.assertSnowflake(v), (v) => { if (v?.id) serviceInputValidator.assertUuid(v.id, 'id'); }],
+    importKeypair:         [(v) => serviceInputValidator.assertSnowflake(v, 'importingUserId'), (v) => serviceInputValidator.assertUuid(v, 'keypairId'), null, (v) => { if (v !== null) serviceInputValidator.assertName(v, 'customName'); }],
+    exportKeypair:         [(v) => serviceInputValidator.assertSnowflake(v), (v) => { if (v?.id) serviceInputValidator.assertUuid(v.id, 'id'); }],
+    findKeypairForPayload: [(v) => serviceInputValidator.assertSnowflake(v), (v) => serviceInputValidator.assertUuid(v, 'senderKpId'), (v) => serviceInputValidator.assertUuid(v, 'recipientKpId')],
+});
 module.exports = keypairService;
