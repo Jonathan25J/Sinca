@@ -81,7 +81,6 @@ class KeypairService {
      * @returns {Promise<void>}
      */
     async provisionUserKeypairs(userId) {
-        serviceInputValidator.assertSnowflake(userId);
         await dbm.withTransaction(async (client) => {
             await userService.createUser(userId);
             await this._provisionDefaultKeypair(client, userId);
@@ -144,8 +143,6 @@ class KeypairService {
      * @throws {Error} If the name is reserved or a DB unique constraint fires.
      */
     async createKeypair(userId, name) {
-        serviceInputValidator.assertSnowflake(userId);
-        serviceInputValidator.assertName(name);
         if (constantProvisioning.RESERVED_NAMES.has(name.toLowerCase())) {
             const error = new Error(i18n.t('keypair.service.reservedName', { name }));
             error.code = 'RESERVED_NAME';
@@ -167,7 +164,6 @@ class KeypairService {
      * @returns {Promise<object[]>} Array of keypair rows.
      */
     async listKeypairs(userId) {
-        serviceInputValidator.assertSnowflake(userId);
         return dbm.query(
             `SELECT id, name, is_default, is_daily, is_shared, created_at
              FROM keypair
@@ -186,8 +182,6 @@ class KeypairService {
      * @returns {Promise<{ success: boolean, reason?: string }>}
      */
     async removeKeypair(userId, { name, id }) {
-        serviceInputValidator.assertSnowflake(userId);
-        if (id) serviceInputValidator.assertUuid(id, 'id');
         return dbm.withClient(async (client) => {
             const mutabilityCheck = await this._guardMutableKeypair(client, userId, { name, id }, 'removed');
             if (!mutabilityCheck.success) return mutabilityCheck;
@@ -205,8 +199,6 @@ class KeypairService {
      * @returns {Promise<object|null>} The keypair row, or null if not found.
      */
     async getKeypairByName(userId, name) {
-        serviceInputValidator.assertSnowflake(userId);
-        serviceInputValidator.assertName(name);
         const rows = await dbm.query(
             'SELECT id, name, public_key, private_key_enc, signing_public_key, signing_private_key_enc, share_id FROM keypair WHERE user_id = $1 AND name = $2',
             [userId, name],
@@ -221,7 +213,6 @@ class KeypairService {
      * @returns {Promise<object|null>}
      */
     async getKeypairById(id) {
-        serviceInputValidator.assertUuid(id, 'id');
         const rows = await dbm.query(
             'SELECT id, name, user_id, public_key, private_key_enc, signing_public_key, signing_private_key_enc, share_id FROM keypair WHERE id = $1 LIMIT 1',
             [id],
@@ -240,9 +231,6 @@ class KeypairService {
      * @returns {Promise<{success: boolean, reason?: string}>}
      */
     async renameKeypair(userId, { name, id }, newName) {
-        serviceInputValidator.assertSnowflake(userId);
-        if (id) serviceInputValidator.assertUuid(id, 'id');
-        serviceInputValidator.assertName(newName, 'newName');
         if (constantProvisioning.RESERVED_NAMES.has(newName.toLowerCase())) {
             return { success: false, reason: i18n.t('keypair.service.reservedName', { name: newName }) };
         }
@@ -279,8 +267,6 @@ class KeypairService {
      * @returns {Promise<{ success: boolean, reason?: string, id?: string }>}
      */
     async shareKeypair(userId, { name, id }, password) {
-        serviceInputValidator.assertSnowflake(userId);
-        if (id) serviceInputValidator.assertUuid(id, 'id');
         const passwordHash = passwordService.hashPassword(password);
         return dbm.withClient(async (client) => {
             const mutabilityCheck = await this._guardMutableKeypair(client, userId, { name, id }, 'shared');
@@ -303,8 +289,6 @@ class KeypairService {
      * @returns {Promise<{ success: boolean, reason?: string }>}
      */
     async stopShareKeypair(userId, { name, id }) {
-        serviceInputValidator.assertSnowflake(userId);
-        if (id) serviceInputValidator.assertUuid(id, 'id');
         return dbm.withClient(async (client) => {
             const kp = await this._findUserKeypair(client, userId, { name, id });
             if (!kp) return { success: false, reason: i18n.t('keypair.service.notFound') };
@@ -330,9 +314,6 @@ class KeypairService {
      * @returns {Promise<{ success: boolean, reason?: string, id?: string, name?: string }>}
      */
     async importKeypair(importingUserId, keypairId, password, customName) {
-        serviceInputValidator.assertSnowflake(importingUserId, 'importingUserId');
-        serviceInputValidator.assertUuid(keypairId, 'keypairId');
-        if (customName !== null) serviceInputValidator.assertName(customName, 'customName');
         return dbm.withClient(async (client) => {
             const rows = await dbm.executeQuery(
                 client,
@@ -375,8 +356,6 @@ class KeypairService {
      * @returns {Promise<object|null>} The keypair row, or null if not found.
      */
     async exportKeypair(userId, { name, id }) {
-        serviceInputValidator.assertSnowflake(userId);
-        if (id) serviceInputValidator.assertUuid(id, 'id');
         const rows = await dbm.query(
             id
                 ? 'SELECT id, name, public_key, private_key_enc, signing_public_key, signing_private_key_enc FROM keypair WHERE id = $1 AND user_id = $2'
@@ -398,9 +377,6 @@ class KeypairService {
      * @returns {Promise<object|null>} Matching keypair row with `is_recipient`, or null.
      */
     async findKeypairForPayload(userId, senderKpId, recipientKpId) {
-        serviceInputValidator.assertSnowflake(userId);
-        serviceInputValidator.assertUuid(senderKpId, 'senderKpId');
-        serviceInputValidator.assertUuid(recipientKpId, 'recipientKpId');
         const rows = await dbm.query(
             `SELECT k.id, k.name, k.private_key_enc, k.share_id,
                     (k.id = $3
@@ -422,5 +398,18 @@ class KeypairService {
 
 }
 
-const keypairService = new KeypairService();
+const keypairService = serviceInputValidator.decorate(new KeypairService(), {
+    provisionUserKeypairs: [(v) => serviceInputValidator.assertSnowflake(v)],
+    createKeypair:         [(v) => serviceInputValidator.assertSnowflake(v), (v) => serviceInputValidator.assertName(v)],
+    listKeypairs:          [(v) => serviceInputValidator.assertSnowflake(v)],
+    removeKeypair:         [(v) => serviceInputValidator.assertSnowflake(v), (v) => { if (v?.id) serviceInputValidator.assertUuid(v.id, 'id'); }],
+    getKeypairByName:      [(v) => serviceInputValidator.assertSnowflake(v), (v) => serviceInputValidator.assertName(v)],
+    getKeypairById:        [(v) => serviceInputValidator.assertUuid(v, 'id')],
+    renameKeypair:         [(v) => serviceInputValidator.assertSnowflake(v), (v) => { if (v?.id) serviceInputValidator.assertUuid(v.id, 'id'); }, (v) => serviceInputValidator.assertName(v, 'newName')],
+    shareKeypair:          [(v) => serviceInputValidator.assertSnowflake(v), (v) => { if (v?.id) serviceInputValidator.assertUuid(v.id, 'id'); }],
+    stopShareKeypair:      [(v) => serviceInputValidator.assertSnowflake(v), (v) => { if (v?.id) serviceInputValidator.assertUuid(v.id, 'id'); }],
+    importKeypair:         [(v) => serviceInputValidator.assertSnowflake(v, 'importingUserId'), (v) => serviceInputValidator.assertUuid(v, 'keypairId'), null, (v) => { if (v !== null) serviceInputValidator.assertName(v, 'customName'); }],
+    exportKeypair:         [(v) => serviceInputValidator.assertSnowflake(v), (v) => { if (v?.id) serviceInputValidator.assertUuid(v.id, 'id'); }],
+    findKeypairForPayload: [(v) => serviceInputValidator.assertSnowflake(v), (v) => serviceInputValidator.assertUuid(v, 'senderKpId'), (v) => serviceInputValidator.assertUuid(v, 'recipientKpId')],
+});
 module.exports = keypairService;

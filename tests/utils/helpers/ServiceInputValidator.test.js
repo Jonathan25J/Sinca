@@ -152,4 +152,51 @@ describe('ServiceInputValidator', () => {
         });
     });
 
+    // -------------------------------------------------------------------------
+    // decorate
+    // -------------------------------------------------------------------------
+    describe('decorate', () => {
+        it('fires the validator with the correct argument before the method', () => {
+            const validator = jest.fn();
+            const instance = { doWork: jest.fn().mockReturnValue('result') };
+            const wrapped = serviceInputValidator.decorate(instance, { doWork: [validator] });
+            wrapped.doWork('arg1');
+            expect(validator).toHaveBeenCalledWith('arg1');
+            expect(instance.doWork).toHaveBeenCalledWith('arg1');
+        });
+
+        it('does not call the method when the validator throws', () => {
+            const validator = jest.fn().mockImplementation(() => {
+                const err = new Error('INVALID');
+                err.code = 'INVALID_INPUT';
+                throw err;
+            });
+            const instance = { doWork: jest.fn() };
+            const wrapped = serviceInputValidator.decorate(instance, { doWork: [validator] });
+            expect(() => wrapped.doWork('bad')).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }));
+            expect(instance.doWork).not.toHaveBeenCalled();
+        });
+
+        it('skips null positions in the validator array', () => {
+            const validator = jest.fn();
+            const instance = { doWork: jest.fn() };
+            const wrapped = serviceInputValidator.decorate(instance, { doWork: [null, validator] });
+            wrapped.doWork('first', 'second');
+            expect(validator).toHaveBeenCalledWith('second');
+        });
+
+        it('passes through methods not listed in the schema', () => {
+            const instance = { doWork: jest.fn().mockReturnValue('ok') };
+            const wrapped = serviceInputValidator.decorate(instance, {});
+            expect(wrapped.doWork('x')).toBe('ok');
+            expect(instance.doWork).toHaveBeenCalledWith('x');
+        });
+
+        it('returns the result from the underlying method', () => {
+            const instance = { doWork: jest.fn().mockReturnValue(42) };
+            const wrapped = serviceInputValidator.decorate(instance, { doWork: [] });
+            expect(wrapped.doWork()).toBe(42);
+        });
+    });
+
 });

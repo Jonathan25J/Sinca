@@ -19,9 +19,6 @@ class KeymappingService {
      * @throws {Error} If a unique constraint violation occurs (duplicate name).
      */
     async createKeymapping(userId, name, keypairId) {
-        serviceInputValidator.assertSnowflake(userId);
-        serviceInputValidator.assertName(name);
-        serviceInputValidator.assertUuid(keypairId, 'keypairId');
         const rows = await dbm.query(
             `INSERT INTO keymapping (user_id, name, keypair_id)
              VALUES ($1, $2, $3) RETURNING id`,
@@ -37,7 +34,6 @@ class KeymappingService {
      * @returns {Promise<object[]>} Array of keymapping rows.
      */
     async listKeymappings(userId) {
-        serviceInputValidator.assertSnowflake(userId);
         return dbm.query(
             `SELECT km.id, km.name, km.keypair_id, km.created_at
              FROM keymapping km
@@ -55,8 +51,6 @@ class KeymappingService {
      * @returns {Promise<{ success: boolean, reason?: string }>}
      */
     async removeKeymapping(userId, name) {
-        serviceInputValidator.assertSnowflake(userId);
-        serviceInputValidator.assertName(name);
         return dbm.withClient(async (client) => {
             const rows = await dbm.executeQuery(
                 client,
@@ -87,8 +81,6 @@ class KeymappingService {
      * @returns {Promise<object|null>} The keymapping row, or null if not found.
      */
     async getKeymappingByName(userId, name) {
-        serviceInputValidator.assertSnowflake(userId);
-        serviceInputValidator.assertName(name);
         const rows = await dbm.query(
             'SELECT id, name, keypair_id FROM keymapping WHERE user_id = $1 AND name = $2',
             [userId, name],
@@ -105,9 +97,6 @@ class KeymappingService {
      * @returns {Promise<{ success: boolean, reason?: string }>}
      */
     async renameKeymapping(userId, oldName, newName) {
-        serviceInputValidator.assertSnowflake(userId);
-        serviceInputValidator.assertName(oldName, 'oldName');
-        serviceInputValidator.assertName(newName, 'newName');
         return dbm.withClient(async (client) => {
             const rows = await dbm.executeQuery(
                 client,
@@ -133,5 +122,11 @@ class KeymappingService {
 
 }
 
-const keymappingService = new KeymappingService();
+const keymappingService = serviceInputValidator.decorate(new KeymappingService(), {
+    createKeymapping:    [(v) => serviceInputValidator.assertSnowflake(v), (v) => serviceInputValidator.assertName(v), (v) => serviceInputValidator.assertUuid(v, 'keypairId')],
+    listKeymappings:     [(v) => serviceInputValidator.assertSnowflake(v)],
+    removeKeymapping:    [(v) => serviceInputValidator.assertSnowflake(v), (v) => serviceInputValidator.assertName(v)],
+    getKeymappingByName: [(v) => serviceInputValidator.assertSnowflake(v), (v) => serviceInputValidator.assertName(v)],
+    renameKeymapping:    [(v) => serviceInputValidator.assertSnowflake(v), (v) => serviceInputValidator.assertName(v, 'oldName'), (v) => serviceInputValidator.assertName(v, 'newName')],
+});
 module.exports = keymappingService;

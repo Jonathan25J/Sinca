@@ -59,6 +59,35 @@ class ServiceInputValidator {
         }
     }
 
+    /**
+     * Wrap a service instance so that registered validators fire automatically
+     * before each public method call, keeping method bodies free of assertion
+     * boilerplate.
+     *
+     * @param {object} instance - The service instance to wrap.
+     * @param {Record<string, Array<((arg: any) => void) | null>>} schema
+     *   Map from method name to an ordered list of per-argument validators.
+     *   Pass null to skip validation for a specific positional argument.
+     * @returns {object} A Proxy-wrapped instance with pre-call validation.
+     */
+    decorate(instance, schema) {
+        return new Proxy(instance, {
+            get(target, prop) {
+                const value = target[prop];
+                if (typeof value !== 'function' || !Object.prototype.hasOwnProperty.call(schema, prop)) {
+                    return typeof value === 'function' ? value.bind(target) : value;
+                }
+                const validators = schema[prop];
+                return function(...args) {
+                    validators.forEach((validate, i) => {
+                        if (typeof validate === 'function') validate(args[i]);
+                    });
+                    return value.apply(target, args);
+                };
+            },
+        });
+    }
+
 }
 
 const serviceInputValidator = new ServiceInputValidator();

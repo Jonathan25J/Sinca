@@ -24,12 +24,6 @@ class ChannelmappingService {
      * @returns {Promise<{ success: boolean, reason?: string, id?: string, isDefault?: boolean }>}
      */
     async createChannelMapping(userId, name, channelId, senderKeypairId, receiverKeypairId, receiverKeymappingId) {
-        serviceInputValidator.assertSnowflake(userId);
-        serviceInputValidator.assertName(name);
-        serviceInputValidator.assertSnowflake(channelId, 'channelId');
-        serviceInputValidator.assertUuid(senderKeypairId, 'senderKeypairId');
-        if (receiverKeypairId) serviceInputValidator.assertUuid(receiverKeypairId, 'receiverKeypairId');
-        if (receiverKeymappingId) serviceInputValidator.assertUuid(receiverKeymappingId, 'receiverKeymappingId');
         return dbm.withTransaction(async (client) => {
             const existing = await dbm.executeQuery(
                 client,
@@ -63,8 +57,6 @@ class ChannelmappingService {
      * @returns {Promise<object|null>} The channelmapping row, or null if not found.
      */
     async getChannelMapping(userId, channelId) {
-        serviceInputValidator.assertSnowflake(userId);
-        serviceInputValidator.assertSnowflake(channelId, 'channelId');
         const rows = await dbm.query(
             `SELECT id, channel_id, sender_keypair_id, receiver_keypair_id, receiver_keymapping_id, is_default
              FROM channelmapping WHERE user_id = $1 AND channel_id = $2 AND is_default = TRUE`,
@@ -81,8 +73,6 @@ class ChannelmappingService {
      * @returns {Promise<object|null>} The channelmapping row, or null if not found.
      */
     async getChannelMappingByName(userId, name) {
-        serviceInputValidator.assertSnowflake(userId);
-        serviceInputValidator.assertName(name);
         const rows = await dbm.query(
             `SELECT id, name, channel_id, sender_keypair_id, receiver_keypair_id, receiver_keymapping_id, is_default
              FROM channelmapping WHERE user_id = $1 AND name = $2`,
@@ -99,7 +89,6 @@ class ChannelmappingService {
      * @returns {Promise<object[]>} Array of enriched channelmapping rows.
      */
     async listChannelMappings(userId) {
-        serviceInputValidator.assertSnowflake(userId);
         return dbm.query(
             `SELECT cm.id,
                     cm.channel_id,
@@ -130,8 +119,6 @@ class ChannelmappingService {
      * @returns {Promise<{ success: boolean, reason?: string }>}
      */
     async removeChannelMapping(userId, name) {
-        serviceInputValidator.assertSnowflake(userId);
-        serviceInputValidator.assertName(name);
         return dbm.withTransaction(async (client) => {
             const rows = await dbm.executeQuery(
                 client,
@@ -175,11 +162,6 @@ class ChannelmappingService {
      * @returns {Promise<{ success: boolean, reason?: string }>}
      */
     async editChannelMapping(userId, name, newName, senderKeypairId, receiverData, isDefault) {
-        serviceInputValidator.assertSnowflake(userId);
-        serviceInputValidator.assertName(name);
-        if (newName !== null) serviceInputValidator.assertName(newName, 'newName');
-        if (senderKeypairId !== undefined) serviceInputValidator.assertUuid(senderKeypairId, 'senderKeypairId');
-        if (receiverData !== null && receiverData !== undefined) serviceInputValidator.assertUuid(receiverData.keypairId, 'receiverData.keypairId');
         return dbm.withTransaction(async (client) => {
             const existing = await dbm.executeQuery(
                 client,
@@ -241,5 +223,25 @@ class ChannelmappingService {
 
 }
 
-const channelmappingService = new ChannelmappingService();
+const channelmappingService = serviceInputValidator.decorate(new ChannelmappingService(), {
+    createChannelMapping:    [
+        (v) => serviceInputValidator.assertSnowflake(v),
+        (v) => serviceInputValidator.assertName(v),
+        (v) => serviceInputValidator.assertSnowflake(v, 'channelId'),
+        (v) => serviceInputValidator.assertUuid(v, 'senderKeypairId'),
+        (v) => { if (v) serviceInputValidator.assertUuid(v, 'receiverKeypairId'); },
+        (v) => { if (v) serviceInputValidator.assertUuid(v, 'receiverKeymappingId'); },
+    ],
+    getChannelMapping:       [(v) => serviceInputValidator.assertSnowflake(v), (v) => serviceInputValidator.assertSnowflake(v, 'channelId')],
+    getChannelMappingByName: [(v) => serviceInputValidator.assertSnowflake(v), (v) => serviceInputValidator.assertName(v)],
+    listChannelMappings:     [(v) => serviceInputValidator.assertSnowflake(v)],
+    removeChannelMapping:    [(v) => serviceInputValidator.assertSnowflake(v), (v) => serviceInputValidator.assertName(v)],
+    editChannelMapping:      [
+        (v) => serviceInputValidator.assertSnowflake(v),
+        (v) => serviceInputValidator.assertName(v),
+        (v) => { if (v !== null) serviceInputValidator.assertName(v, 'newName'); },
+        (v) => { if (v !== undefined) serviceInputValidator.assertUuid(v, 'senderKeypairId'); },
+        (v) => { if (v != null) serviceInputValidator.assertUuid(v.keypairId, 'receiverData.keypairId'); },
+    ],
+});
 module.exports = channelmappingService;
