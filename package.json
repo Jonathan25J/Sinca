@@ -8,11 +8,14 @@
     "migrate": "node database/migrations/runner.js",
     "migrate:rollback": "node database/migrations/runner.js rollback",
     "test": "jest",
-    "test:coverage": "jest --coverage"
+    "test:coverage": "jest --coverage",
+    "test:mutation": "stryker run"
   },
   "jest": {
     "testEnvironment": "node",
-    "roots": ["<rootDir>/tests"],
+    "roots": [
+      "<rootDir>/tests"
+    ],
     "collectCoverageFrom": [
       "utils/**/*.js",
       "database/management/**/*.js",
@@ -26,7 +29,10 @@
         "statements": 90
       }
     },
-    "coverageReporters": ["text", "lcov"]
+    "coverageReporters": [
+      "text",
+      "lcov"
+    ]
   },
   "author": "Jonaqhan",
   "license": "ISC",
@@ -38,6 +44,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",
+    "@stryker-mutator/jest-runner": "^9.6.0",
     "eslint": "^9.18.0",
     "jest": "^30.3.0"
   }

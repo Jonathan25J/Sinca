@@ -62,3 +62,4 @@
 - **All tests must pass before delivery**: Never deliver changes that leave the test suite in a broken state. If existing tests fail after a change, fix them in the same pass — do not leave failures unresolved.
 - **Follow existing test conventions**: Mirror the patterns used in adjacent test files — jest.mock placement, `beforeEach` setup, `makeInteraction`/`makeEmbed` helpers, and assertion style.
 - **Test-related files belong in `tests/`**: All test helpers, mock factories, and `__mocks__` directories must live inside the `tests/` folder. No test infrastructure may be placed in `utils/`, `commands/`, or any other source folder.
+
