@@ -2,6 +2,7 @@ const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const keypairService = require('../../database/management/services/keypairService');
 const embedBuilderFactory      = require('../../utils/factory/EmbedBuilderFactory');
 const constantProvisioning      = require('../../utils/provisioning/ConstantProvisioning');
+const i18n           = require('../../utils/services/I18nService');
 
 
 module.exports = {
@@ -41,7 +42,7 @@ module.exports = {
         const name     = interaction.options.getString('name')?.trim() ?? null;
 
         if (!constantProvisioning.UUID_RE.test(id)) {
-            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('Invalid keypair ID format.')] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('common.errors.invalidKeypairIdFormat'))] });
         }
 
         const result = await keypairService.importKeypair(userId, id, password, name);
@@ -51,10 +52,10 @@ module.exports = {
 
         return interaction.editReply({
             embeds: [embedBuilderFactory.create()
-                .setTitle('Keypair Imported')
+                .setTitle(i18n.t('keypair.import.title'))
                 .addFields(
-                    { name: 'Name', value: `${result.name}`, inline: true },
-                    { name: 'ID',   value: `${result.id}`,   inline: true },
+                    { name: i18n.t('common.fields.name'), value: `${result.name}`, inline: true },
+                    { name: i18n.t('common.fields.id'),   value: `${result.id}`,   inline: true },
                 )],
         });
     },

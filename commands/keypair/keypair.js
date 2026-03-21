@@ -7,6 +7,7 @@ const shareCommand     = require('./share');
 const importCommand    = require('./import');
 const stopShareCommand = require('./stopShare');
 const exportCommand    = require('./export');
+const i18n             = require('../../utils/services/I18nService');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -34,7 +35,7 @@ module.exports = {
             case 'import':     await importCommand.execute(interaction);    break;
             case 'stop-share': await stopShareCommand.execute(interaction); break;
             case 'export':     await exportCommand.execute(interaction);    break;
-            default: await interaction.reply({ content: 'Unknown subcommand.', flags: MessageFlags.Ephemeral }); break;
+            default: await interaction.reply({ content: i18n.t('common.unknownSubcommand'), flags: MessageFlags.Ephemeral }); break;
         }
     },
 };

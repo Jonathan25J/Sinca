@@ -6,6 +6,7 @@ jest.mock('../../../utils/factory/EmbedBuilderFactory');
 const userService         = require('../../../database/management/services/userService');
 const embedBuilderFactory = require('../../../utils/factory/EmbedBuilderFactory');
 const { makeInteraction, makeEmbed } = require('../../helpers/commandHelpers');
+const i18n    = require('../../../utils/services/I18nService');
 const command = require('../../../commands/settings/autoDecrypt');
 
 let mockEmbed;
@@ -26,8 +27,8 @@ describe('settings autoDecrypt', () => {
 
         expect(interaction.deferReply).toHaveBeenCalledWith({ flags: 64 });
         expect(userService.setAutoDecrypt).toHaveBeenCalledWith('user-123', true);
-        expect(mockEmbed.setTitle).toHaveBeenCalledWith('Settings Updated');
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith('Auto-decrypt is now **enabled**.');
+        expect(mockEmbed.setTitle).toHaveBeenCalledWith(i18n.t('settings.autoDecrypt.title'));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('settings.autoDecrypt.description', { status: i18n.t('common.enabled') }));
     });
 
     it('disables auto-decrypt', async () => {
@@ -37,6 +38,6 @@ describe('settings autoDecrypt', () => {
         await command.execute(interaction);
 
         expect(userService.setAutoDecrypt).toHaveBeenCalledWith('user-123', false);
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith('Auto-decrypt is now **disabled**.');
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('settings.autoDecrypt.description', { status: i18n.t('common.disabled') }));
     });
 });

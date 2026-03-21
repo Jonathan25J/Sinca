@@ -6,6 +6,7 @@ jest.mock('../../../utils/factory/EmbedBuilderFactory');
 const keymappingService   = require('../../../database/management/services/keymappingService');
 const embedBuilderFactory = require('../../../utils/factory/EmbedBuilderFactory');
 const { makeInteraction, makeEmbed } = require('../../helpers/commandHelpers');
+const i18n    = require('../../../utils/services/I18nService');
 const command = require('../../../commands/keymapping/edit');
 
 let mockEmbed;
@@ -28,7 +29,7 @@ describe('keymapping edit', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setTitle).toHaveBeenCalledWith('Keymapping Renamed');
+        expect(mockEmbed.setTitle).toHaveBeenCalledWith(i18n.t('keymapping.edit.title'));
     });
 
     it('shows reason when rename fails', async () => {
@@ -38,10 +39,10 @@ describe('keymapping edit', () => {
             if (key === 'new_name') return 'alice2';
             return null;
         });
-        keymappingService.renameKeymapping = jest.fn().mockResolvedValue({ success: false, reason: 'Not found.' });
+        keymappingService.renameKeymapping = jest.fn().mockResolvedValue({ success: false, reason: i18n.t('keymapping.service.notFound') });
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith('Not found.');
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('keymapping.service.notFound'));
     });
 });

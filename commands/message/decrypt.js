@@ -2,6 +2,7 @@ const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const keypairService = require('../../database/management/services/keypairService');
 const cryptoService     = require('../../utils/services/CryptoService');
 const embedBuilderFactory      = require('../../utils/factory/EmbedBuilderFactory');
+const i18n             = require('../../utils/services/I18nService');
 
 
 module.exports = {
@@ -37,12 +38,12 @@ module.exports = {
         try {
             parsed = cryptoService.deserializePayload(content);
         } catch {
-            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('Invalid encrypted message format.')] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('common.errors.invalidEncryptedFormat'))] });
         }
 
         const ownKp = await keypairService.getKeypairByName(userId, keypairName);
         if (!ownKp) {
-            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(`You don't have a keypair named \`${keypairName}\`.`)] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('common.errors.keypairNotFoundByName', { name: keypairName }))] });
         }
 
         const [senderKp, recipientKp] = await Promise.all([
@@ -58,12 +59,12 @@ module.exports = {
             || (senderKp?.share_id && senderKp.share_id === ownKp.id);
 
         if (!isRecipient && !isSender) {
-            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(`This message was not encrypted for the \`${keypairName}\` keypair.`)] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('message.decrypt.notEncryptedFor', { name: keypairName }))] });
         }
 
         const otherKp = isRecipient ? senderKp : recipientKp; // Maybe removed in the future
         if (!otherKp) {
-            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription("The other party's keypair no longer exists.")] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('message.decrypt.otherPartyMissing'))] });
         }
 
         try {
@@ -73,10 +74,10 @@ module.exports = {
                 !isRecipient,
                 senderKp.signing_public_key,
             );
-            return interaction.editReply({ embeds: [embedBuilderFactory.create().setTitle('Decrypted Message').setDescription(plaintext)] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setTitle(i18n.t('message.decrypt.title')).setDescription(plaintext)] });
         } catch {
             return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(
-                'Decryption failed. The message may have been tampered with or the wrong keypair was used.',
+                i18n.t('message.decrypt.failed'),
             )] });
         }
     },

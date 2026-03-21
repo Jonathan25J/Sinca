@@ -1,4 +1,5 @@
-const dbm    = require('../databaseManagement');
+const dbm  = require('../databaseManagement');
+const i18n = require('../../../utils/services/I18nService');
 
 /**
  * KeymappingService manages user-defined keymappings — named aliases that
@@ -61,7 +62,7 @@ class KeymappingService {
                 'SELECT id FROM keymapping WHERE name = $1 AND user_id = $2',
                 [name, userId],
             );
-            if (!rows.length) return { success: false, reason: 'Keymapping not found.' };
+            if (!rows.length) return { success: false, reason: i18n.t('keymapping.service.notFound') };
 
             const usage = await dbm.executeQuery(
                 client,
@@ -69,7 +70,7 @@ class KeymappingService {
                 [rows[0].id],
             );
             if (usage.length) {
-                return { success: false, reason: 'This keymapping is in use by a channel mapping and cannot be removed.' };
+                return { success: false, reason: i18n.t('keymapping.service.inUseByChannelMapping') };
             }
 
             await dbm.executeQuery(client, 'DELETE FROM keymapping WHERE id = $1', [rows[0].id]);
@@ -109,7 +110,7 @@ class KeymappingService {
                 'SELECT id FROM keymapping WHERE name = $1 AND user_id = $2',
                 [oldName, userId],
             );
-            if (!rows.length) return { success: false, reason: 'Keymapping not found.' };
+            if (!rows.length) return { success: false, reason: i18n.t('keymapping.service.notFound') };
             try {
                 await dbm.executeQuery(
                     client,
@@ -118,7 +119,7 @@ class KeymappingService {
                 );
             } catch (err) {
                 if (err.code === '23505') {
-                    return { success: false, reason: `You already have a keymapping named \`${newName}\`.` };
+                    return { success: false, reason: i18n.t('keymapping.service.duplicateName', { name: newName }) };
                 }
                 throw err;
             }

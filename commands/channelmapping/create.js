@@ -4,6 +4,7 @@ const keymappingService       = require('../../database/management/services/keym
 const channelmappingService   = require('../../database/management/services/channelmappingService');
 const embedBuilderFactory     = require('../../utils/factory/EmbedBuilderFactory');
 const constantProvisioning    = require('../../utils/provisioning/ConstantProvisioning');
+const i18n                    = require('../../utils/services/I18nService');
 
 module.exports = {
     /* Stryker disable all */
@@ -67,13 +68,13 @@ module.exports = {
 
         return interaction.editReply({
             embeds: [embedBuilderFactory.create()
-                .setTitle('Channel Mapping Created')
+                .setTitle(i18n.t('channelmapping.create.title'))
                 .addFields(
-                    { name: 'Name', value: name, inline: true },
-                    { name: 'Channel', value: `<#${channelId}>`, inline: true },
-                    { name: 'Sender keypair', value: senderKp.name, inline: true },
-                    ...(receiverKpId ? [{ name: 'Receiver keypair', value: receiverKpId, inline: true }] : []),
-                    { name: 'Default', value: result.isDefault ? 'Yes' : 'No', inline: true },
+                    { name: i18n.t('common.fields.name'), value: name, inline: true },
+                    { name: i18n.t('common.fields.channel'), value: `<#${channelId}>`, inline: true },
+                    { name: i18n.t('common.fields.senderKeypair'), value: senderKp.name, inline: true },
+                    ...(receiverKpId ? [{ name: i18n.t('common.fields.receiverKeypair'), value: receiverKpId, inline: true }] : []),
+                    { name: i18n.t('common.fields.default'), value: result.isDefault ? i18n.t('common.yes') : i18n.t('common.no'), inline: true },
                 )],
         });
     },
@@ -92,14 +93,14 @@ async function resolveSenderKeypair(interaction, userId, input) {
     if (constantProvisioning.UUID_RE.test(input)) {
         const kp = await keypairService.getKeypairById(input);
         if (!kp || kp.user_id !== userId) {
-            await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(`No keypair found with ID \`${input}\`.`)] });
+            await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('common.errors.keypairNotFoundById', { id: input }))] });
             return null;
         }
         return kp;
     }
     const kp = await keypairService.getKeypairByName(userId, input);
     if (!kp) {
-        await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(`You don't have a keypair named \`${input}\`.`)] });
+        await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('common.errors.keypairNotFoundByName', { name: input }))] });
         return null;
     }
     return kp;
@@ -118,18 +119,18 @@ async function resolveReceiverForMapping(interaction, userId, input) {
     if (constantProvisioning.UUID_RE.test(input)) {
         const kp = await keypairService.getKeypairById(input);
         if (!kp) {
-            await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(`No keypair found with ID \`${input}\`.`)] });
+            await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('common.errors.keypairNotFoundById', { id: input }))] });
             return null;
         }
         if (kp.user_id === userId) {
-            await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('You cannot set your own keypair as the receiver.')] });
+            await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('common.errors.cannotSetOwnReceiver'))] });
             return null;
         }
         return { keypairId: kp.id, keymappingId: null };
     }
     const mapping = await keymappingService.getKeymappingByName(userId, input);
     if (!mapping) {
-        await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(`No keymapping named \`${input}\` found.`)] });
+        await interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('common.errors.keymappingNotFoundByName', { name: input }))] });
         return null;
     }
     return { keypairId: mapping.keypair_id, keymappingId: mapping.id };

@@ -1,6 +1,7 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const keypairService = require('../../database/management/services/keypairService');
 const embedBuilderFactory = require('../../utils/factory/EmbedBuilderFactory');
+const i18n           = require('../../utils/services/I18nService');
 
 
 module.exports = {
@@ -22,14 +23,14 @@ module.exports = {
         const keypairs = await keypairService.listKeypairs(userId);
 
         if (!keypairs.length) {
-            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('You have no keypairs yet.')] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('keypair.list.empty'))] });
         }
 
         const fields = keypairs.map(kp => {
             const tags = [];
-            if (kp.is_default) tags.push('default');
-            if (kp.is_daily)   tags.push('daily');
-            if (kp.is_shared)  tags.push('shared');
+            if (kp.is_default) tags.push(i18n.t('keypair.list.tagDefault'));
+            if (kp.is_daily)   tags.push(i18n.t('keypair.list.tagDaily'));
+            if (kp.is_shared)  tags.push(i18n.t('keypair.list.tagShared'));
             const tagStr = tags.length ? `  (${tags.join(', ')})` : '';
             return {
                 name: `${kp.name}${tagStr}`,
@@ -39,7 +40,7 @@ module.exports = {
 
         return interaction.editReply({
             embeds: [embedBuilderFactory.create()
-                .setTitle('Your Keypairs')
+                .setTitle(i18n.t('keypair.list.title'))
                 .addFields(fields)],
         });
     },

@@ -2,6 +2,7 @@ const { SlashCommandBuilder, MessageFlags, InteractionContextType } = require('d
 
 const encryptCommand = require('./encrypt');
 const decryptCommand = require('./decrypt');
+const i18n           = require('../../utils/services/I18nService');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -17,7 +18,7 @@ module.exports = {
         switch (sub) {
             case 'encrypt': await encryptCommand.execute(interaction); break;
             case 'decrypt': await decryptCommand.execute(interaction); break;
-            default: await interaction.reply({ content: 'Unknown subcommand.', flags: MessageFlags.Ephemeral }); break;
+            default: await interaction.reply({ content: i18n.t('common.unknownSubcommand'), flags: MessageFlags.Ephemeral }); break;
         }
     },
 };

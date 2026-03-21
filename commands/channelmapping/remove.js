@@ -1,6 +1,7 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const channelmappingService = require('../../database/management/services/channelmappingService');
 const embedBuilderFactory   = require('../../utils/factory/EmbedBuilderFactory');
+const i18n                  = require('../../utils/services/I18nService');
 
 module.exports = {
     /* Stryker disable all */
@@ -30,7 +31,7 @@ module.exports = {
 
         const result = await channelmappingService.removeChannelMapping(userId, name);
         return interaction.editReply({
-            embeds: [embedBuilderFactory.create().setDescription(result.success ? 'Channel mapping removed.' : result.reason)],
+            embeds: [embedBuilderFactory.create().setDescription(result.success ? i18n.t('channelmapping.remove.success') : result.reason)],
         });
     },
 };

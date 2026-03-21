@@ -2,6 +2,7 @@ const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const keypairService     = require('../../database/management/services/keypairService');
 const embedBuilderFactory          = require('../../utils/factory/EmbedBuilderFactory');
 const commandValidationHelper  = require('../../utils/helpers/CommandValidationHelper');
+const i18n               = require('../../utils/services/I18nService');
 
 
 module.exports = {
@@ -51,9 +52,9 @@ module.exports = {
 
         return interaction.editReply({
             embeds: [embedBuilderFactory.create()
-                .setTitle('Keypair Renamed')
+                .setTitle(i18n.t('keypair.edit.title'))
                 .addFields(
-                    { name: 'New name', value: newName, inline: true },
+                    { name: i18n.t('common.fields.newName'), value: newName, inline: true },
                 )],
         });
     },

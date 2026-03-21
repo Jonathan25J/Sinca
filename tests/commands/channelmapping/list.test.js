@@ -6,6 +6,7 @@ jest.mock('../../../utils/factory/EmbedBuilderFactory');
 const channelmappingService = require('../../../database/management/services/channelmappingService');
 const embedBuilderFactory   = require('../../../utils/factory/EmbedBuilderFactory');
 const { makeInteraction, makeEmbed } = require('../../helpers/commandHelpers');
+const i18n    = require('../../../utils/services/I18nService');
 const command = require('../../../commands/channelmapping/list');
 
 let mockEmbed;
@@ -23,7 +24,7 @@ describe('channelmapping list', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('no channel mappings'));
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('channelmapping.list.empty'));
     });
 
     it('lists mappings without receiver', async () => {
@@ -41,7 +42,7 @@ describe('channelmapping list', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setTitle).toHaveBeenCalledWith('Your Channel Mappings');
+        expect(mockEmbed.setTitle).toHaveBeenCalledWith(i18n.t('channelmapping.list.title'));
         expect(mockEmbed.addFields).toHaveBeenCalled();
     });
 
@@ -81,7 +82,7 @@ describe('channelmapping list', () => {
         await command.execute(interaction);
 
         const [[fields]] = mockEmbed.addFields.mock.calls;
-        expect(fields[0].value).toContain('Receiver: uuid-r');
+        expect(fields[0].value).toContain(i18n.t('channelmapping.list.receiver', { id: 'uuid-r' }));
         expect(fields[0].value).not.toContain('via keymapping');
     });
 });

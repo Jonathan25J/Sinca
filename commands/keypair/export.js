@@ -5,6 +5,7 @@ const cryptoService         = require('../../utils/services/CryptoService');
 const embedBuilderFactory          = require('../../utils/factory/EmbedBuilderFactory');
 const logger             = require('../../logger');
 const commandValidationHelper  = require('../../utils/helpers/CommandValidationHelper');
+const i18n               = require('../../utils/services/I18nService');
 
 
 module.exports = {
@@ -40,7 +41,7 @@ module.exports = {
 
         const kp = await keypairService.exportKeypair(userId, { name, id });
         if (!kp) {
-            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('Keypair not found.')] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('keypair.export.notFound'))] });
         }
 
         let privDer;
@@ -55,15 +56,15 @@ module.exports = {
 
             return interaction.editReply({
                 embeds: [embedBuilderFactory.create()
-                    .setTitle(`Export: ${kp.name}`)
+                    .setTitle(i18n.t('keypair.export.title', { name: kp.name }))
                     .addFields(
-                        { name: 'Public Key',  value: `\`\`\`\n${publicPem}\`\`\`` },
-                        { name: 'Private Key', value: `\`\`\`\n${privatePem}\`\`\`` },
+                        { name: i18n.t('common.fields.publicKey'),  value: `\`\`\`\n${publicPem}\`\`\`` },
+                        { name: i18n.t('common.fields.privateKey'), value: `\`\`\`\n${privatePem}\`\`\`` },
                     )],
             });
         } catch (err) {
             logger.error('exportKeypair failed:', err);
-            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription('Failed to export keypair.')] });
+            return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(i18n.t('keypair.export.failed'))] });
         } finally {
             if (privDer) privDer.fill(0);
         }

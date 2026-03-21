@@ -1,5 +1,6 @@
 const keypairService = require('../../database/management/services/keypairService');
 const embedBuilderFactory      = require('../factory/EmbedBuilderFactory');
+const i18n                     = require('../services/I18nService');
 
 /**
  * Shared helpers for the "Encrypt Message" and "Decrypt Message" context menu
@@ -22,7 +23,7 @@ class MessageContextHelper {
             return await channel.messages.fetch(messageId);
         } catch {
             await interaction.editReply({
-                embeds: [embedBuilderFactory.create().setDescription('Could not retrieve the original message. It may have been deleted.')],
+                embeds: [embedBuilderFactory.create().setDescription(i18n.t('common.errors.messageFetchFailed'))],
             });
             return null;
         }
@@ -41,7 +42,7 @@ class MessageContextHelper {
         const kp = await keypairService.getKeypairByName(userId, keypairName);
         if (!kp) {
             await interaction.editReply({
-                embeds: [embedBuilderFactory.create().setDescription(`You don't have a keypair named \`${keypairName}\`.`)],
+                embeds: [embedBuilderFactory.create().setDescription(i18n.t('common.errors.keypairNotFoundByName', { name: keypairName }))],
             });
         }
         return kp ?? null;

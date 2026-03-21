@@ -1,6 +1,7 @@
 const { Events, MessageFlags } = require('discord.js');
 const logger            = require('../logger');
 const userProvisioning  = require('../utils/provisioning/UserProvisioning');
+const i18n              = require('../utils/services/I18nService');
 
 const decryptContext = require('../commands/message/decryptContext');
 
@@ -105,11 +106,11 @@ async function notifyCommandError(interaction) {
     if (!interaction.isRepliable()) return;
     try {
         if (interaction.replied) {
-            await interaction.followUp({ content: 'There was an error while executing this command!', flags: MessageFlags.Ephemeral });
+            await interaction.followUp({ content: i18n.t('common.commandError'), flags: MessageFlags.Ephemeral });
         } else if (interaction.deferred) {
-            await interaction.editReply({ content: 'There was an error while executing this command!' });
+            await interaction.editReply({ content: i18n.t('common.commandError') });
         } else {
-            await interaction.reply({ content: 'There was an error while executing this command!', flags: MessageFlags.Ephemeral });
+            await interaction.reply({ content: i18n.t('common.commandError'), flags: MessageFlags.Ephemeral });
         }
     } catch (replyErr) {
         logger.error('Failed to notify user about command error:', replyErr);

@@ -10,6 +10,7 @@ const listCommand   = require('../../../commands/keymapping/list');
 const removeCommand = require('../../../commands/keymapping/remove');
 const editCommand   = require('../../../commands/keymapping/edit');
 const { makeInteraction } = require('../../helpers/commandHelpers');
+const i18n    = require('../../../utils/services/I18nService');
 const command = require('../../../commands/keymapping/keymapping');
 
 beforeEach(() => jest.clearAllMocks());
@@ -37,6 +38,6 @@ describe('keymapping dispatcher', () => {
 
         await command.execute(interaction);
 
-        expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({ content: 'Unknown subcommand.' }));
+        expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({ content: i18n.t('common.unknownSubcommand') }));
     });
 });

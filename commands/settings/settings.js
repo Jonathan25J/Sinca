@@ -1,5 +1,6 @@
 const { SlashCommandBuilder, MessageFlags, InteractionContextType } = require('discord.js');
 const autoDecryptCommand = require('./autoDecrypt');
+const i18n               = require('../../utils/services/I18nService');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -13,7 +14,7 @@ module.exports = {
 
         switch (sub) {
             case 'auto-decrypt': await autoDecryptCommand.execute(interaction); break;
-            default: await interaction.reply({ content: 'Unknown subcommand.', flags: MessageFlags.Ephemeral }); break;
+            default: await interaction.reply({ content: i18n.t('common.unknownSubcommand'), flags: MessageFlags.Ephemeral }); break;
         }
     },
 };

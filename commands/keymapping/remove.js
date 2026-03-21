@@ -1,6 +1,7 @@
 const { SlashCommandSubcommandBuilder, MessageFlags } = require('discord.js');
 const keymappingService = require('../../database/management/services/keymappingService');
 const embedBuilderFactory         = require('../../utils/factory/EmbedBuilderFactory');
+const i18n              = require('../../utils/services/I18nService');
 
 module.exports = {
     /* Stryker disable all */
@@ -26,6 +27,6 @@ module.exports = {
         const name   = interaction.options.getString('name', true).trim();
 
         const result = await keymappingService.removeKeymapping(userId, name);
-        return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(result.success ? 'Keymapping removed.' : result.reason)] });
+        return interaction.editReply({ embeds: [embedBuilderFactory.create().setDescription(result.success ? i18n.t('keymapping.remove.success') : result.reason)] });
     },
 };

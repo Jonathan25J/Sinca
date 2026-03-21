@@ -6,6 +6,7 @@ jest.mock('discord.js', () => ({
 }));
 
 const commandValidationHelper = require('../../../utils/helpers/CommandValidationHelper');
+const i18n = require('../../../utils/services/I18nService');
 
 function makeInteraction() {
     return {
@@ -37,7 +38,7 @@ describe('CommandValidationHelper', () => {
             const callArg = interaction.editReply.mock.calls[0][0];
             expect(callArg).toHaveProperty('embeds');
             expect(callArg.embeds[0].setDescription).toHaveBeenCalledWith(
-                'Provide either a `name` or an `id`.',
+                i18n.t('validation.provideNameOrId'),
             );
         });
 
@@ -49,7 +50,7 @@ describe('CommandValidationHelper', () => {
             const callArg = interaction.editReply.mock.calls[0][0];
             expect(callArg).toHaveProperty('embeds');
             expect(callArg.embeds[0].setDescription).toHaveBeenCalledWith(
-                'Provide only one of `name` or `id`, not both.',
+                i18n.t('validation.provideOnlyNameOrId'),
             );
         });
 

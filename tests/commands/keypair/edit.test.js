@@ -8,6 +8,7 @@ const keypairService           = require('../../../database/management/services/
 const embedBuilderFactory      = require('../../../utils/factory/EmbedBuilderFactory');
 const commandValidationHelper  = require('../../../utils/helpers/CommandValidationHelper');
 const { makeInteraction, makeEmbed } = require('../../helpers/commandHelpers');
+const i18n    = require('../../../utils/services/I18nService');
 const command = require('../../../commands/keypair/edit');
 
 let mockEmbed;
@@ -32,7 +33,7 @@ describe('keypair edit', () => {
         await command.execute(interaction);
 
         expect(interaction.deferReply).toHaveBeenCalledWith({ flags: 64 });
-        expect(mockEmbed.setTitle).toHaveBeenCalledWith('Keypair Renamed');
+        expect(mockEmbed.setTitle).toHaveBeenCalledWith(i18n.t('keypair.edit.title'));
     });
 
     it('shows reason when rename fails', async () => {
@@ -42,11 +43,11 @@ describe('keypair edit', () => {
             if (key === 'name') return 'oldname';
             return null;
         });
-        keypairService.renameKeypair = jest.fn().mockResolvedValue({ success: false, reason: 'Not found.' });
+        keypairService.renameKeypair = jest.fn().mockResolvedValue({ success: false, reason: i18n.t('keypair.service.notFound') });
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith('Not found.');
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('keypair.service.notFound'));
     });
 
     it('returns early when validateNameOrId fails', async () => {

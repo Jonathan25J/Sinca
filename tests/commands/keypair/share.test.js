@@ -8,6 +8,7 @@ const keypairService           = require('../../../database/management/services/
 const embedBuilderFactory      = require('../../../utils/factory/EmbedBuilderFactory');
 const commandValidationHelper  = require('../../../utils/helpers/CommandValidationHelper');
 const { makeInteraction, makeEmbed } = require('../../helpers/commandHelpers');
+const i18n    = require('../../../utils/services/I18nService');
 const command = require('../../../commands/keypair/share');
 
 let mockEmbed;
@@ -32,7 +33,7 @@ describe('keypair share', () => {
         await command.execute(interaction);
 
         expect(interaction.deferReply).toHaveBeenCalledWith({ flags: 64 });
-        expect(mockEmbed.setTitle).toHaveBeenCalledWith('Keypair Shared');
+        expect(mockEmbed.setTitle).toHaveBeenCalledWith(i18n.t('keypair.share.title'));
     });
 
     it('shows failure reason', async () => {
@@ -42,11 +43,11 @@ describe('keypair share', () => {
             if (key === 'password') return 'secret';
             return null;
         });
-        keypairService.shareKeypair = jest.fn().mockResolvedValue({ success: false, reason: 'Not found.' });
+        keypairService.shareKeypair = jest.fn().mockResolvedValue({ success: false, reason: i18n.t('keypair.service.notFound') });
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith('Not found.');
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('keypair.service.notFound'));
     });
 
     it('returns early when validateNameOrId fails', async () => {

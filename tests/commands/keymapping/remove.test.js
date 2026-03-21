@@ -6,6 +6,7 @@ jest.mock('../../../utils/factory/EmbedBuilderFactory');
 const keymappingService   = require('../../../database/management/services/keymappingService');
 const embedBuilderFactory = require('../../../utils/factory/EmbedBuilderFactory');
 const { makeInteraction, makeEmbed } = require('../../helpers/commandHelpers');
+const i18n    = require('../../../utils/services/I18nService');
 const command = require('../../../commands/keymapping/remove');
 
 let mockEmbed;
@@ -24,16 +25,16 @@ describe('keymapping remove', () => {
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith('Keymapping removed.');
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('keymapping.remove.success'));
     });
 
     it('shows reason when remove fails', async () => {
         const interaction = makeInteraction();
         interaction.options.getString.mockReturnValue('alice');
-        keymappingService.removeKeymapping = jest.fn().mockResolvedValue({ success: false, reason: 'Not found.' });
+        keymappingService.removeKeymapping = jest.fn().mockResolvedValue({ success: false, reason: i18n.t('keymapping.service.notFound') });
 
         await command.execute(interaction);
 
-        expect(mockEmbed.setDescription).toHaveBeenCalledWith('Not found.');
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(i18n.t('keymapping.service.notFound'));
     });
 });

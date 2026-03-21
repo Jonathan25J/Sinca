@@ -6,6 +6,7 @@ jest.mock('../../../commands/message/decrypt', () => ({ data: {}, execute: jest.
 const encryptCommand = require('../../../commands/message/encrypt');
 const decryptCommand = require('../../../commands/message/decrypt');
 const { makeInteraction } = require('../../helpers/commandHelpers');
+const i18n    = require('../../../utils/services/I18nService');
 const command = require('../../../commands/message/message');
 
 beforeEach(() => jest.clearAllMocks());
@@ -35,6 +36,6 @@ describe('message dispatcher', () => {
 
         await command.execute(interaction);
 
-        expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({ content: 'Unknown subcommand.' }));
+        expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({ content: i18n.t('common.unknownSubcommand') }));
     });
 });
