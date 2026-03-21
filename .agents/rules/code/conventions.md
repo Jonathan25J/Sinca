@@ -4,6 +4,12 @@
 
 - **Do not use `'use strict'`**: The project targets Node.js 23 in CommonJS mode. Strict mode is unnecessary and must not be added to new or existing files.
 
+## Formatting
+
+- **Prettier is enforced on every commit**: A Husky `pre-commit` hook runs `lint-staged`, which applies `prettier --write` to all staged `*.js`, `*.json`, and `*.md` files.
+- Prettier config lives in `prettier.config.js` (120-char print width, single quotes, ES5 trailing commas).
+- Do not disable or skip Prettier — let it format automatically.
+
 ## Module / Class Exports
 
 Every service class and utility class **must export a class instance** (singleton), never bare functions.
@@ -11,13 +17,19 @@ Every service class and utility class **must export a class instance** (singleto
 ```js
 // ✅ Correct
 class MyService {
-    async doWork() { /* … */ }
+  async doWork() {
+    /* … */
+  }
 }
 const myService = new MyService();
 module.exports = myService;
 
 // ❌ Wrong
-module.exports = { doWork() { /* … */ } };
+module.exports = {
+  doWork() {
+    /* … */
+  },
+};
 ```
 
 The class file name must exactly match the class name (PascalCase). Example: class `CryptoService` lives in `CryptoService.js`.
@@ -26,12 +38,12 @@ The class file name must exactly match the class name (PascalCase). Example: cla
 
 Every file in `utils/` must live inside one of these category subfolders. The category must be reflected in the class name:
 
-| Subfolder | Class name suffix | Purpose |
-|---|---|---|
-| `utils/services/` | `Service` | Broad, cross-cutting application services — self-contained modules that encapsulate a complete domain of logic (e.g. cryptographic operations). Use this for stateful or complex services that are shared across many parts of the application. |
-| `utils/factory/` | `Factory` | Factory classes that construct and pre-configure instances of framework or library objects. Use this for centralising construction logic so consumers always receive correctly initialised objects. |
-| `utils/helpers/` | `Helper` | Focused, narrow-purpose helpers that coordinate specific tasks within a single context (e.g. validating slash command inputs, resolving message context). Helpers are lean — they do not own state or define broad application domains. |
-| `utils/provisioning/` | `Provisioning` | Modules that ensure the application's required data and runtime configuration are present and available. Use this for startup provisioning (e.g. loading secrets, provisioning user keypairs) and for providing shared constant values used across the application. |
+| Subfolder             | Class name suffix | Purpose                                                                                                                                                                                                                                                             |
+| --------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `utils/services/`     | `Service`         | Broad, cross-cutting application services — self-contained modules that encapsulate a complete domain of logic (e.g. cryptographic operations). Use this for stateful or complex services that are shared across many parts of the application.                     |
+| `utils/factory/`      | `Factory`         | Factory classes that construct and pre-configure instances of framework or library objects. Use this for centralising construction logic so consumers always receive correctly initialised objects.                                                                 |
+| `utils/helpers/`      | `Helper`          | Focused, narrow-purpose helpers that coordinate specific tasks within a single context (e.g. validating slash command inputs, resolving message context). Helpers are lean — they do not own state or define broad application domains.                             |
+| `utils/provisioning/` | `Provisioning`    | Modules that ensure the application's required data and runtime configuration are present and available. Use this for startup provisioning (e.g. loading secrets, provisioning user keypairs) and for providing shared constant values used across the application. |
 
 No files may sit directly in `utils/` — they must always be inside a category subfolder.
 
@@ -51,6 +63,7 @@ No files may sit directly in `utils/` — they must always be inside a category 
 Commands follow a strict structural pattern:
 
 ### Parent Commands (`SlashCommandBuilder`)
+
 ```js
 // commands/<group>/<group>.js
 module.exports = {
@@ -71,6 +84,7 @@ module.exports = {
 ```
 
 ### Subcommands (`SlashCommandSubcommandBuilder`)
+
 ```js
 // commands/<group>/create.js
 module.exports = {
@@ -82,6 +96,7 @@ module.exports = {
 ```
 
 ### Context Menu Commands (`ContextMenuCommandBuilder`)
+
 ```js
 // commands/<group>/myContextCmd.js
 module.exports = {
