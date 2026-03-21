@@ -163,4 +163,152 @@ describe('message decrypt', () => {
         expect(mockEmbed.setTitle).toHaveBeenCalledWith('Decrypted Message');
         expect(mockEmbed.setDescription).toHaveBeenCalledWith('Hello via share_id!');
     });
+
+    it('calls deferReply with ephemeral flag', async () => {
+        const interaction = makeInteraction();
+        interaction.options.getString.mockImplementation((key) => {
+            if (key === 'content') return 'payload';
+            if (key === 'keypair') return 'mykey';
+            return null;
+        });
+        cryptoService.deserializePayload = jest.fn().mockReturnValue({ s: 'uuid-s', r: 'uuid-r' });
+        keypairService.getKeypairByName = jest.fn().mockResolvedValue(null);
+
+        await command.execute(interaction);
+
+        expect(interaction.deferReply).toHaveBeenCalledWith({ flags: 64 });
+    });
+
+    it('trims leading/trailing whitespace from content before deserializing', async () => {
+        const interaction = makeInteraction();
+        interaction.options.getString.mockImplementation((key) => {
+            if (key === 'content') return '  validpayload  ';
+            if (key === 'keypair') return 'mykey';
+            return null;
+        });
+        cryptoService.deserializePayload = jest.fn().mockReturnValue({ s: 'uuid-s', r: 'uuid-r' });
+        keypairService.getKeypairByName = jest.fn().mockResolvedValue(null);
+
+        await command.execute(interaction);
+
+        expect(cryptoService.deserializePayload).toHaveBeenCalledWith('validpayload');
+    });
+
+    it('trims leading/trailing whitespace from keypairName before lookup', async () => {
+        const interaction = makeInteraction();
+        interaction.options.getString.mockImplementation((key) => {
+            if (key === 'content') return 'payload';
+            if (key === 'keypair') return '  mykey  ';
+            return null;
+        });
+        cryptoService.deserializePayload = jest.fn().mockReturnValue({ s: 'uuid-s', r: 'uuid-r' });
+        keypairService.getKeypairByName = jest.fn().mockResolvedValue(null);
+
+        await command.execute(interaction);
+
+        expect(keypairService.getKeypairByName).toHaveBeenCalledWith('user-123', 'mykey');
+    });
+
+    it('is recipient via recipientKp.share_id === ownKp.id (third isRecipient condition)', async () => {
+        const interaction = makeInteraction();
+        interaction.options.getString.mockImplementation((key) => {
+            if (key === 'content') return 'enc';
+            if (key === 'keypair') return 'mykey';
+            return null;
+        });
+        const parsed = { s: 'uuid-s', r: 'uuid-r-pkg', sig: 'sig' };
+        cryptoService.deserializePayload = jest.fn().mockReturnValue(parsed);
+        keypairService.getKeypairByName = jest.fn().mockResolvedValue({
+            id: 'uuid-original', name: 'mykey', private_key_enc: 'enc', share_id: null,
+        });
+        keypairService.getKeypairById = jest.fn().mockImplementation((id) => {
+            if (id === 'uuid-s')     return Promise.resolve({ id: 'uuid-s',     signing_public_key: 'spk',  share_id: null });
+            if (id === 'uuid-r-pkg') return Promise.resolve({ id: 'uuid-r-pkg', signing_public_key: 'spk2', share_id: 'uuid-original' });
+            return Promise.resolve(null);
+        });
+        cryptoService.decryptMessage = jest.fn().mockReturnValue('msg');
+
+        await command.execute(interaction);
+
+        expect(mockEmbed.setTitle).toHaveBeenCalledWith('Decrypted Message');
+    });
+
+    it('is sender via senderKp.share_id === ownKp.id (third isSender condition)', async () => {
+        const interaction = makeInteraction();
+        interaction.options.getString.mockImplementation((key) => {
+            if (key === 'content') return 'enc';
+            if (key === 'keypair') return 'mykey';
+            return null;
+        });
+        const parsed = { s: 'uuid-s-pkg', r: 'uuid-r', sig: 'sig' };
+        cryptoService.deserializePayload = jest.fn().mockReturnValue(parsed);
+        keypairService.getKeypairByName = jest.fn().mockResolvedValue({
+            id: 'uuid-original', name: 'mykey', private_key_enc: 'enc', share_id: null,
+        });
+        keypairService.getKeypairById = jest.fn().mockImplementation((id) => {
+            if (id === 'uuid-s-pkg') return Promise.resolve({ id: 'uuid-s-pkg', signing_public_key: 'spk',  share_id: 'uuid-original' });
+            if (id === 'uuid-r')     return Promise.resolve({ id: 'uuid-r',     signing_public_key: 'spk2', share_id: null });
+            return Promise.resolve(null);
+        });
+        cryptoService.decryptMessage = jest.fn().mockReturnValue('sent via share!');
+
+        await command.execute(interaction);
+
+        expect(mockEmbed.setTitle).toHaveBeenCalledWith('Decrypted Message');
+    });
+
+    it('is NOT recipient when recipientKp.share_id is truthy but !== ownKp.id', async () => {
+        const interaction = makeInteraction();
+        interaction.options.getString.mockImplementation((key) => {
+            if (key === 'content') return 'enc';
+            if (key === 'keypair') return 'mykey';
+            return null;
+        });
+        const parsed = { s: 'uuid-s', r: 'uuid-r', sig: 'sig' };
+        cryptoService.deserializePayload = jest.fn().mockReturnValue(parsed);
+        keypairService.getKeypairByName = jest.fn().mockResolvedValue({ id: 'uuid-other', name: 'mykey', share_id: null });
+        keypairService.getKeypairById = jest.fn().mockResolvedValue({
+            id: 'uuid-some', share_id: 'uuid-not-mine', signing_public_key: 'spk',
+        });
+
+        await command.execute(interaction);
+
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('was not encrypted for'));
+    });
+
+    it('is NOT sender when ownKp.share_id is truthy but does not match parsed.s', async () => {
+        const interaction = makeInteraction();
+        interaction.options.getString.mockImplementation((key) => {
+            if (key === 'content') return 'enc';
+            if (key === 'keypair') return 'mykey';
+            return null;
+        });
+        const parsed = { s: 'uuid-s', r: 'uuid-r', sig: 'sig' };
+        cryptoService.deserializePayload = jest.fn().mockReturnValue(parsed);
+        // ownKp.share_id = 'uuid-share' but parsed.s is 'uuid-s' (different)
+        keypairService.getKeypairByName = jest.fn().mockResolvedValue({ id: 'uuid-me', name: 'mykey', share_id: 'uuid-share' });
+        keypairService.getKeypairById = jest.fn().mockResolvedValue({ id: 'uuid-some', share_id: null, signing_public_key: 'spk' });
+
+        await command.execute(interaction);
+
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('was not encrypted for'));
+    });
+
+    it('handles null recipientKp via optional chaining without throwing', async () => {
+        const interaction = makeInteraction();
+        interaction.options.getString.mockImplementation((key) => {
+            if (key === 'content') return 'enc';
+            if (key === 'keypair') return 'mykey';
+            return null;
+        });
+        const parsed = { s: 'uuid-s', r: 'uuid-r', sig: 'sig' };
+        cryptoService.deserializePayload = jest.fn().mockReturnValue(parsed);
+        // ownKp.id != parsed.r, no share_id → first & second isRecipient conditions false
+        keypairService.getKeypairByName = jest.fn().mockResolvedValue({ id: 'uuid-other', name: 'mykey', share_id: null });
+        keypairService.getKeypairById = jest.fn().mockResolvedValue(null);
+
+        await command.execute(interaction);
+
+        expect(mockEmbed.setDescription).toHaveBeenCalledWith(expect.stringContaining('was not encrypted for'));
+    });
 });

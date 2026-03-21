@@ -86,5 +86,13 @@ describe('MessageContextHelper', () => {
                 "You don't have a keypair named `missing`.",
             );
         });
+
+        it('returns null (not undefined) when getKeypairByName returns undefined', async () => {
+            keypairService.getKeypairByName.mockResolvedValue(undefined);
+            const interaction = makeInteraction();
+
+            const result = await messageContextHelper.resolveKeypairByName(interaction, 'user-1', 'gone');
+            expect(result).toBeNull();
+        });
     });
 });

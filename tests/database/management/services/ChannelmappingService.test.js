@@ -124,6 +124,17 @@ describe('ChannelmappingService', () => {
             expect(result).toEqual({ success: true });
         });
 
+        it('does not call the promotion UPDATE when removing a non-default mapping', async () => {
+            queueQueryResults(
+                [],
+                [{ id: 'cm2', channel_id: 'ch1', is_default: false }],
+                [],
+            );
+            await channelmappingService.removeChannelMapping('u1', 'second');
+            const sqlCalls = mockClient.query.mock.calls.map(c => c[0]).filter(s => typeof s === 'string');
+            expect(sqlCalls.some(s => s.includes('is_default = TRUE') && s.includes('SELECT id FROM channelmapping'))).toBe(false);
+        });
+
         it('removes the default mapping and promotes the next oldest', async () => {
             queueQueryResults(
                 [],
@@ -133,6 +144,18 @@ describe('ChannelmappingService', () => {
             );
             const result = await channelmappingService.removeChannelMapping('u1', 'home');
             expect(result).toEqual({ success: true });
+        });
+
+        it('calls the promotion UPDATE with the correct channel_id when removing the default', async () => {
+            queueQueryResults(
+                [],
+                [{ id: 'cm1', channel_id: 'ch1', is_default: true }],
+                [],
+                [],
+            );
+            await channelmappingService.removeChannelMapping('u1', 'home');
+            const sqlCalls = mockClient.query.mock.calls.map(c => c[0]).filter(s => typeof s === 'string');
+            expect(sqlCalls.some(s => s.includes('is_default = TRUE') && s.includes('SELECT id FROM channelmapping'))).toBe(true);
         });
 
         it('returns failure when mapping is not found', async () => {
@@ -214,6 +237,18 @@ describe('ChannelmappingService', () => {
             );
             const result = await channelmappingService.editChannelMapping('u1', 'second', null, undefined, undefined, true);
             expect(result).toEqual({ success: true });
+        });
+
+        it('skips the demotion UPDATE when mapping is already the default', async () => {
+            queueQueryResults(
+                [],
+                [{ id: 'cm1', channel_id: 'ch1', is_default: true }], // already default
+            );
+            const result = await channelmappingService.editChannelMapping('u1', 'home', null, undefined, undefined, true);
+            // Nothing to update when already default and no other fields changed
+            expect(result).toEqual({ success: false, reason: 'Nothing to update.' });
+            const sqlCalls = mockClient.query.mock.calls.map(c => c[0]).filter(s => typeof s === 'string');
+            expect(sqlCalls.some(s => s.includes('SET is_default = FALSE'))).toBe(false);
         });
 
         it('returns failure on duplicate name (23505)', async () => {

@@ -77,5 +77,14 @@ describe('DatabaseManagement', () => {
             expect(queries).not.toContain('COMMIT');
             expect(mockClient.release).toHaveBeenCalledTimes(1);
         });
+
+        it('releases the client even when ROLLBACK itself throws', async () => {
+            mockClient.query
+                .mockResolvedValueOnce({ rows: [] })             // BEGIN succeeds
+                .mockRejectedValueOnce(new Error('ROLLBACK failed')); // ROLLBACK throws
+            const fn = jest.fn().mockRejectedValue(new Error('tx error'));
+            await expect(db.withTransaction(fn)).rejects.toThrow();
+            expect(mockClient.release).toHaveBeenCalledTimes(1);
+        });
     });
 });

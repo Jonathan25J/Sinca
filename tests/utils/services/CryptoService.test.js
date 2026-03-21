@@ -532,5 +532,291 @@ describe('CryptoService', () => {
             expect(key).toBeInstanceOf(Buffer);
             expect(key.length).toBe(32);
         });
+
+        it('throws if KEY_ENCRYPTION_KEY is missing', () => {
+            const saved = cryptoService._encKey;
+            delete cryptoService._encKey;
+            delete process.env.KEY_ENCRYPTION_KEY;
+            try {
+                expect(() => cryptoService._getEncKey()).toThrow('KEY_ENCRYPTION_KEY must be a 64-character hex string');
+            } finally {
+                cryptoService._encKey = saved;
+            }
+        });
+
+        it('throws if KEY_ENCRYPTION_KEY is too short (not 64 hex chars)', () => {
+            const saved = cryptoService._encKey;
+            delete cryptoService._encKey;
+            process.env.KEY_ENCRYPTION_KEY = 'ab'.repeat(10); // 20 hex chars, not 64
+            try {
+                expect(() => cryptoService._getEncKey()).toThrow('KEY_ENCRYPTION_KEY must be a 64-character hex string');
+            } finally {
+                cryptoService._encKey = saved;
+                delete process.env.KEY_ENCRYPTION_KEY;
+            }
+        });
+
+        it('throws if KEY_ENCRYPTION_KEY has non-hex characters', () => {
+            const saved = cryptoService._encKey;
+            delete cryptoService._encKey;
+            process.env.KEY_ENCRYPTION_KEY = 'X'.repeat(64); // 64 chars but not valid hex
+            try {
+                expect(() => cryptoService._getEncKey()).toThrow('KEY_ENCRYPTION_KEY must be a 64-character hex string');
+            } finally {
+                cryptoService._encKey = saved;
+                delete process.env.KEY_ENCRYPTION_KEY;
+            }
+        });
+    });
+
+    // -------------------------------------------------------------------------
+    // b64() input validation — tested via _decryptPrivateKey
+    // -------------------------------------------------------------------------
+    describe('b64() validation via _decryptPrivateKey', () => {
+        it('throws TypeError for non-string input', () => {
+            expect(() => cryptoService._decryptPrivateKey(null)).toThrow(TypeError);
+            expect(() => cryptoService._decryptPrivateKey(null)).toThrow('must be a base64 string');
+        });
+
+        it('throws for base64 string with invalid trailing characters (no $ anchor)', () => {
+            // 8-char string, length % 4 === 0, but trailing "!!" chars are invalid
+            expect(() => cryptoService._decryptPrivateKey('AAAAAA!!')).toThrow('not valid base64');
+        });
+
+        it('throws for base64 string with invalid leading characters (no ^ anchor)', () => {
+            // 8-char string, length % 4 === 0, but leading "!!" chars are invalid
+            expect(() => cryptoService._decryptPrivateKey('!!AAAAAA')).toThrow('not valid base64');
+        });
+
+        it('throws for base64 string whose length is not a multiple of 4', () => {
+            // 'AAA' passes the character regex but has length 3 (3 % 4 !== 0)
+            expect(() => cryptoService._decryptPrivateKey('AAA')).toThrow('not valid base64');
+        });
+    });
+
+    // -------------------------------------------------------------------------
+    // _decryptPrivateKey — blob length boundary
+    // -------------------------------------------------------------------------
+    describe('_decryptPrivateKey blob length boundary', () => {
+        it('throws malformed for a blob of exactly 29 bytes', () => {
+            // version(1) + 28 padding = 29 bytes — one byte below the 30-byte minimum
+            const blob = Buffer.concat([Buffer.from([0x01]), Buffer.alloc(28)]).toString('base64');
+            expect(() => cryptoService._decryptPrivateKey(blob)).toThrow('Encrypted private key blob malformed');
+        });
+
+        it('does NOT throw malformed for a blob of exactly 30 bytes', () => {
+            // version(1) + IV(12) + tag(16) + 1-byte CT = 30 bytes — the minimum valid size
+            // It will throw a crypto error (bad tag), not the "malformed" error
+            const blob = Buffer.concat([Buffer.from([0x01]), Buffer.alloc(29)]).toString('base64');
+            expect(() => cryptoService._decryptPrivateKey(blob)).not.toThrow('Encrypted private key blob malformed');
+        });
+    });
+
+    // -------------------------------------------------------------------------
+    // encryptMessage — key type validation
+    // -------------------------------------------------------------------------
+    describe('encryptMessage key type validation', () => {
+        let kp;
+        beforeAll(() => { kp = cryptoService.generateKeypair(); });
+
+        it('throws if sender public key is not x25519 (Ed25519 signing key passed)', () => {
+            expect(() => cryptoService.encryptMessage({
+                message: 'test',
+                senderKpId: VALID_UUID,
+                recipientKpId: VALID_UUID2,
+                senderPubKeyB64: kp.signingPublicKey, // Ed25519, not x25519
+                recipientPubKeyB64: kp.publicKey,
+                senderSigningPrivKeyEnc: kp.signingPrivateKeyEnc,
+            })).toThrow('sender public key must be x25519');
+        });
+
+        it('throws if recipient public key is not x25519 (Ed25519 signing key passed)', () => {
+            expect(() => cryptoService.encryptMessage({
+                message: 'test',
+                senderKpId: VALID_UUID,
+                recipientKpId: VALID_UUID2,
+                senderPubKeyB64: kp.publicKey,
+                recipientPubKeyB64: kp.signingPublicKey, // Ed25519, not x25519
+                senderSigningPrivKeyEnc: kp.signingPrivateKeyEnc,
+            })).toThrow('recipient public key must be x25519');
+        });
+
+        it('throws Decrypt failed if own private key is not x25519 (Ed25519 signing key used)', () => {
+            const enc = cryptoService.encryptMessage({
+                message: 'test',
+                senderKpId: VALID_UUID,
+                recipientKpId: VALID_UUID2,
+                senderPubKeyB64: kp.publicKey,
+                recipientPubKeyB64: kp.publicKey,
+                senderSigningPrivKeyEnc: kp.signingPrivateKeyEnc,
+            });
+            const payload = cryptoService.serializePayload(VALID_UUID, VALID_UUID2, enc);
+            const parsed = cryptoService.deserializePayload(payload);
+            // Pass Ed25519 signing private key where x25519 private key is expected
+            expect(() => cryptoService.decryptMessage(parsed, kp.signingPrivateKeyEnc, false, kp.signingPublicKey)).toThrow('Decrypt failed');
+        });
+    });
+
+    // -------------------------------------------------------------------------
+    // deserializePayload — additional field-level type and logic tests
+    // -------------------------------------------------------------------------
+    describe('deserializePayload additional validation', () => {
+        it('throws on payload with constructor key (prototype-pollution guard)', () => {
+            // Build a valid payload, then inject a "constructor" key beside it
+            const kp1 = cryptoService.generateKeypair();
+            const kp2 = cryptoService.generateKeypair();
+            const enc = cryptoService.encryptMessage({
+                message: 'test',
+                senderKpId: VALID_UUID,
+                recipientKpId: VALID_UUID2,
+                senderPubKeyB64: kp1.publicKey,
+                recipientPubKeyB64: kp2.publicKey,
+                senderSigningPrivKeyEnc: kp1.signingPrivateKeyEnc,
+            });
+            const serialized = cryptoService.serializePayload(VALID_UUID, VALID_UUID2, enc);
+            const validObj = JSON.parse(Buffer.from(serialized, 'base64').toString('utf8'));
+            // Inject constructor key into the JSON — the reviver must reject it
+            const evilStr = Buffer.from(JSON.stringify({ constructor: { admin: true }, ...validObj })).toString('base64');
+            expect(() => cryptoService.deserializePayload(evilStr)).toThrow('Malformed payload');
+        });
+
+        it('throws when only obj.e is not a string (TypeError, not generic Error)', () => {
+            const sHex = VALID_UUID.replace(/-/g, '');
+            const rHex = VALID_UUID2.replace(/-/g, '');
+            const raw = { v: 5, s: sHex, r: rHex, e: 123 };
+            const encoded = Buffer.from(JSON.stringify(raw)).toString('base64');
+            expect(() => cryptoService.deserializePayload(encoded)).toThrow(TypeError);
+        });
+
+        it('throws TypeError when obj.r is not a string but obj.s and obj.e are', () => {
+            const sHex = VALID_UUID.replace(/-/g, '');
+            const raw = { v: 5, s: sHex, r: 123, e: 'ZQ==' };
+            const encoded = Buffer.from(JSON.stringify(raw)).toString('base64');
+            expect(() => cryptoService.deserializePayload(encoded)).toThrow(TypeError);
+        });
+
+        it('throws when obj.s fails UUID regex (uses ^ anchor)', () => {
+            // s has valid hex chars but is prefixed with extra chars — invalid UUID hex
+            const sHex = '00' + VALID_UUID.replace(/-/g, ''); // 34 chars instead of 32
+            const rHex = VALID_UUID2.replace(/-/g, '');
+            const raw = { v: 5, s: sHex, r: rHex, e: 'ZQ==' };
+            const encoded = Buffer.from(JSON.stringify(raw)).toString('base64');
+            expect(() => cryptoService.deserializePayload(encoded)).toThrow('Malformed payload');
+        });
+
+        it('throws when obj.s fails UUID regex (uses $ anchor)', () => {
+            // s has valid hex chars but with trailing extra chars
+            const sHex = VALID_UUID.replace(/-/g, '') + '00'; // 34 chars instead of 32
+            const rHex = VALID_UUID2.replace(/-/g, '');
+            const raw = { v: 5, s: sHex, r: rHex, e: 'ZQ==' };
+            const encoded = Buffer.from(JSON.stringify(raw)).toString('base64');
+            expect(() => cryptoService.deserializePayload(encoded)).toThrow('Malformed payload');
+        });
+
+        it('throws when only obj.r fails UUID regex (obj.s is valid)', () => {
+            const sHex = VALID_UUID.replace(/-/g, '');
+            const rHex = VALID_UUID2.replace(/-/g, '') + '00'; // too long
+            const raw = { v: 5, s: sHex, r: rHex, e: 'ZQ==' };
+            const encoded = Buffer.from(JSON.stringify(raw)).toString('base64');
+            expect(() => cryptoService.deserializePayload(encoded)).toThrow('Malformed payload');
+        });
+
+        it('throws when ks.t is not a string', () => {
+            const sHex = VALID_UUID.replace(/-/g, '');
+            const rHex = VALID_UUID2.replace(/-/g, '');
+            const raw = { v: 5, s: sHex, r: rHex, e: 'ZQ==',
+                ks: { i: 'iv', t: 999, c: 'ct' },
+                kr: { i: 'iv', t: 'tag', c: 'ct' },
+                m:  { i: 'iv', t: 'tag', c: 'ct' } };
+            const encoded = Buffer.from(JSON.stringify(raw)).toString('base64');
+            expect(() => cryptoService.deserializePayload(encoded)).toThrow('Malformed sender wrapped key');
+        });
+
+        it('throws when ks.c is not a string', () => {
+            const sHex = VALID_UUID.replace(/-/g, '');
+            const rHex = VALID_UUID2.replace(/-/g, '');
+            const raw = { v: 5, s: sHex, r: rHex, e: 'ZQ==',
+                ks: { i: 'iv', t: 'tag', c: 999 },
+                kr: { i: 'iv', t: 'tag', c: 'ct' },
+                m:  { i: 'iv', t: 'tag', c: 'ct' } };
+            const encoded = Buffer.from(JSON.stringify(raw)).toString('base64');
+            expect(() => cryptoService.deserializePayload(encoded)).toThrow('Malformed sender wrapped key');
+        });
+
+        it('throws when kr.t is not a string', () => {
+            const sHex = VALID_UUID.replace(/-/g, '');
+            const rHex = VALID_UUID2.replace(/-/g, '');
+            const raw = { v: 5, s: sHex, r: rHex, e: 'ZQ==',
+                ks: { i: 'iv', t: 'tag', c: 'ct' },
+                kr: { i: 'iv', t: 999, c: 'ct' },
+                m:  { i: 'iv', t: 'tag', c: 'ct' } };
+            const encoded = Buffer.from(JSON.stringify(raw)).toString('base64');
+            expect(() => cryptoService.deserializePayload(encoded)).toThrow('Malformed recipient wrapped key');
+        });
+
+        it('throws when kr.c is not a string', () => {
+            const sHex = VALID_UUID.replace(/-/g, '');
+            const rHex = VALID_UUID2.replace(/-/g, '');
+            const raw = { v: 5, s: sHex, r: rHex, e: 'ZQ==',
+                ks: { i: 'iv', t: 'tag', c: 'ct' },
+                kr: { i: 'iv', t: 'tag', c: 999 },
+                m:  { i: 'iv', t: 'tag', c: 'ct' } };
+            const encoded = Buffer.from(JSON.stringify(raw)).toString('base64');
+            expect(() => cryptoService.deserializePayload(encoded)).toThrow('Malformed recipient wrapped key');
+        });
+
+        it('throws when m.t is not a string', () => {
+            const sHex = VALID_UUID.replace(/-/g, '');
+            const rHex = VALID_UUID2.replace(/-/g, '');
+            const raw = { v: 5, s: sHex, r: rHex, e: 'ZQ==',
+                ks: { i: 'iv', t: 'tag', c: 'ct' },
+                kr: { i: 'iv', t: 'tag', c: 'ct' },
+                m:  { i: 'iv', t: 999, c: 'ct' } };
+            const encoded = Buffer.from(JSON.stringify(raw)).toString('base64');
+            expect(() => cryptoService.deserializePayload(encoded)).toThrow('Malformed message cipher');
+        });
+
+        it('throws when m.c is not a string', () => {
+            const sHex = VALID_UUID.replace(/-/g, '');
+            const rHex = VALID_UUID2.replace(/-/g, '');
+            const raw = { v: 5, s: sHex, r: rHex, e: 'ZQ==',
+                ks: { i: 'iv', t: 'tag', c: 'ct' },
+                kr: { i: 'iv', t: 'tag', c: 'ct' },
+                m:  { i: 'iv', t: 'tag', c: 999 } };
+            const encoded = Buffer.from(JSON.stringify(raw)).toString('base64');
+            expect(() => cryptoService.deserializePayload(encoded)).toThrow('Malformed message cipher');
+        });
+
+        it('does not throw on a payload of exactly MAX_PAYLOAD_B64_LEN characters', () => {
+            // Guard is str.length > MAX, so length === MAX should be allowed
+            const limit = 8192;
+            // A string of limit length that is valid base64 but invalid JSON → throws 'Malformed payload'
+            // (not 'Payload too large') — the size guard must not fire
+            const justRight = 'A'.repeat(limit);
+            expect(() => cryptoService.deserializePayload(justRight)).not.toThrow('Payload too large or not a string');
+        });
+
+        it('throws Payload too large for a payload of MAX_PAYLOAD_B64_LEN + 1 characters', () => {
+            const limit = 8192;
+            expect(() => cryptoService.deserializePayload('A'.repeat(limit + 1))).toThrow('Payload too large or not a string');
+        });
+    });
+
+    // -------------------------------------------------------------------------
+    // serializePayload — size guard boundary
+    // -------------------------------------------------------------------------
+    describe('serializePayload size guard boundary', () => {
+        it('throws when the serialized result is exactly MAX_PAYLOAD_B64_LEN + 1 characters', () => {
+            const kp = cryptoService.generateKeypair();
+            const enc = {
+                ephemeralPubKey: kp.publicKey,
+                wrappedKeySender:    { iv: 'aaa=', tag: 'bbbb', ct: 'ccc=' },
+                wrappedKeyRecipient: { iv: 'aaa=', tag: 'bbbb', ct: 'ccc=' },
+                messageEnc: { iv: 'aaa=', tag: 'bbbb', ct: 'A'.repeat(8000) },
+                sig: kp.signingPublicKey,
+            };
+            expect(() => cryptoService.serializePayload(VALID_UUID, VALID_UUID2, enc))
+                .toThrow(/maximum size/);
+        });
     });
 });

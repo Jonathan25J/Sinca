@@ -173,6 +173,12 @@ describe('KeypairService', () => {
             expect(result).toEqual({ success: false, reason: 'Keypair not found.' });
         });
 
+        it('returns failure when keypair is the daily keypair', async () => {
+            queueQueryResults([{ id: 'kp2', is_default: false, is_daily: true }]);
+            const result = await keypairService.renameKeypair('u1', { name: 'daily' }, 'newname');
+            expect(result).toEqual({ success: false, reason: 'The daily keypair cannot be renamed.' });
+        });
+
         it('returns failure on unique constraint violation (23505)', async () => {
             const dupErr = Object.assign(new Error('dup'), { code: '23505' });
             queueQueryResults(
@@ -210,6 +216,12 @@ describe('KeypairService', () => {
             queueQueryResults([{ id: 'kp1', is_default: true, is_daily: false }]);
             const result = await keypairService.shareKeypair('u1', { name: 'default' }, 'password');
             expect(result).toEqual({ success: false, reason: 'The default keypair cannot be shared.' });
+        });
+
+        it('returns failure when keypair is the daily keypair', async () => {
+            queueQueryResults([{ id: 'kp-d', is_default: false, is_daily: true }]);
+            const result = await keypairService.shareKeypair('u1', { name: 'daily' }, 'password');
+            expect(result).toEqual({ success: false, reason: 'The daily keypair cannot be shared.' });
         });
     });
 
@@ -292,6 +304,18 @@ describe('KeypairService', () => {
             expect(result.name).toMatch(/^imported-/);
         });
 
+        it('generates the auto-name using the first 8 characters of the keypair id', async () => {
+            const correctHash = require('../../../../database/management/services/passwordService').hashPassword('correct');
+            const kpWithHash = { ...sharedKp, share_password_hash: correctHash };
+            queueQueryResults(
+                [kpWithHash],
+                [{ id: 'new-import-id' }],
+            );
+            // 'shared-id'.slice(0, 8) === 'shared-i'
+            const result = await keypairService.importKeypair('importer', 'shared-id', 'correct', null);
+            expect(result.name).toBe('imported-shared-i');
+        });
+
         it('returns failure on duplicate name (23505)', async () => {
             const correctHash = require('../../../../database/management/services/passwordService').hashPassword('correct');
             const kpWithHash = { ...sharedKp, share_password_hash: correctHash };
@@ -364,6 +388,74 @@ describe('KeypairService', () => {
             );
             // withTransaction issues BEGIN/COMMIT via client.query; we mock all calls uniformly.
             await expect(keypairService.provisionUserKeypairs('u1')).resolves.toBeUndefined();
+        });
+
+        it('inserts the default keypair when none exists', async () => {
+            const today = new Date();
+            queueQueryResults(
+                [],                                              // BEGIN
+                [],                                              // createUser INSERT → user exists
+                [],                                              // _provisionDefaultKeypair SELECT → no default
+                                                                 // _provisionDefaultKeypair INSERT default (consumed by default)
+                [{ id: 'daily-kp', created_at: today }],        // _rotateDailyKeypair SELECT → not stale
+            );
+            await keypairService.provisionUserKeypairs('u1');
+            const sqlCalls = mockClient.query.mock.calls.map(c => c[0]).filter(s => typeof s === 'string');
+            expect(sqlCalls.some(s => s.includes("'default'") && s.includes('is_default'))).toBe(true);
+        });
+
+        it('does not insert the default keypair when it already exists', async () => {
+            const today = new Date();
+            queueQueryResults(
+                [],
+                [],
+                [{ id: 'default-kp' }],                          // exists → skip INSERT
+                [{ id: 'daily-kp', created_at: today }],
+            );
+            await keypairService.provisionUserKeypairs('u1');
+            const sqlCalls = mockClient.query.mock.calls.map(c => c[0]).filter(s => typeof s === 'string');
+            const insertDefaultCalls = sqlCalls.filter(s => s.toUpperCase().includes('INSERT') && s.includes('is_default'));
+            expect(insertDefaultCalls).toHaveLength(0);
+        });
+
+        it('inserts the daily keypair when none exists', async () => {
+            queueQueryResults(
+                [],                                              // BEGIN
+                [],                                              // createUser
+                [{ id: 'default-kp' }],                          // _provisionDefaultKeypair → exists
+                [],                                              // _rotateDailyKeypair SELECT → no daily
+                                                                 // _rotateDailyKeypair INSERT daily (consumed by default)
+            );
+            await keypairService.provisionUserKeypairs('u1');
+            const sqlCalls = mockClient.query.mock.calls.map(c => c[0]).filter(s => typeof s === 'string');
+            expect(sqlCalls.some(s => s.includes("'daily'") && s.includes('is_daily'))).toBe(true);
+        });
+
+        it('rotates a stale daily keypair with an UPDATE', async () => {
+            const yesterday = new Date(Date.now() - 86_400_000);
+            queueQueryResults(
+                [],
+                [],
+                [{ id: 'default-kp' }],
+                [{ id: 'daily-kp', created_at: yesterday }],    // stale
+                                                                 // UPDATE consumed by default
+            );
+            await keypairService.provisionUserKeypairs('u1');
+            const sqlCalls = mockClient.query.mock.calls.map(c => c[0]).filter(s => typeof s === 'string');
+            expect(sqlCalls.some(s => s.includes('UPDATE keypair SET public_key'))).toBe(true);
+        });
+
+        it('does not rotate a daily keypair created today', async () => {
+            const today = new Date();
+            queueQueryResults(
+                [],
+                [],
+                [{ id: 'default-kp' }],
+                [{ id: 'daily-kp', created_at: today }],        // not stale
+            );
+            await keypairService.provisionUserKeypairs('u1');
+            const sqlCalls = mockClient.query.mock.calls.map(c => c[0]).filter(s => typeof s === 'string');
+            expect(sqlCalls.some(s => s.includes('UPDATE keypair SET public_key'))).toBe(false);
         });
     });
 });
