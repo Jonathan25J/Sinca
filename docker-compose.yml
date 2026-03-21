@@ -20,7 +20,7 @@ services:
   database:
     image: postgres:18.3
     healthcheck:
-      test: "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"
+      test: 'pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}'
       interval: 5s
       timeout: 5s
       retries: 10

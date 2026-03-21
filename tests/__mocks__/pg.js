@@ -10,13 +10,13 @@
  * and then call `mockClient.query.mockReset()` in `beforeEach`.
  */
 const mockClient = {
-    query:   jest.fn(),
-    release: jest.fn(),
+  query: jest.fn(),
+  release: jest.fn(),
 };
 
 const Pool = jest.fn().mockImplementation(() => ({
-    connect:     jest.fn().mockResolvedValue(mockClient),
-    _mockClient: mockClient,
+  connect: jest.fn().mockResolvedValue(mockClient),
+  _mockClient: mockClient,
 }));
 
 module.exports = { Pool, _mockClient: mockClient };

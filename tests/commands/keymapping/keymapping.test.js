@@ -1,43 +1,45 @@
 jest.mock('discord.js', () => require('../../helpers/discordMock'));
 
 jest.mock('../../../commands/keymapping/create', () => ({ data: {}, execute: jest.fn().mockResolvedValue(undefined) }));
-jest.mock('../../../commands/keymapping/list',   () => ({ data: {}, execute: jest.fn().mockResolvedValue(undefined) }));
+jest.mock('../../../commands/keymapping/list', () => ({ data: {}, execute: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('../../../commands/keymapping/remove', () => ({ data: {}, execute: jest.fn().mockResolvedValue(undefined) }));
-jest.mock('../../../commands/keymapping/edit',   () => ({ data: {}, execute: jest.fn().mockResolvedValue(undefined) }));
+jest.mock('../../../commands/keymapping/edit', () => ({ data: {}, execute: jest.fn().mockResolvedValue(undefined) }));
 
 const createCommand = require('../../../commands/keymapping/create');
-const listCommand   = require('../../../commands/keymapping/list');
+const listCommand = require('../../../commands/keymapping/list');
 const removeCommand = require('../../../commands/keymapping/remove');
-const editCommand   = require('../../../commands/keymapping/edit');
+const editCommand = require('../../../commands/keymapping/edit');
 const { makeInteraction } = require('../../helpers/commandHelpers');
-const i18n    = require('../../../utils/services/I18nService');
+const i18n = require('../../../utils/services/I18nService');
 const command = require('../../../commands/keymapping/keymapping');
 
 beforeEach(() => jest.clearAllMocks());
 
 describe('keymapping dispatcher', () => {
-    const cases = [
-        ['create', () => createCommand.execute],
-        ['list',   () => listCommand.execute],
-        ['remove', () => removeCommand.execute],
-        ['edit',   () => editCommand.execute],
-    ];
+  const cases = [
+    ['create', () => createCommand.execute],
+    ['list', () => listCommand.execute],
+    ['remove', () => removeCommand.execute],
+    ['edit', () => editCommand.execute],
+  ];
 
-    test.each(cases)('dispatches %s subcommand', async (sub, getCmd) => {
-        const interaction = makeInteraction();
-        interaction.options.getSubcommand = jest.fn().mockReturnValue(sub);
+  test.each(cases)('dispatches %s subcommand', async (sub, getCmd) => {
+    const interaction = makeInteraction();
+    interaction.options.getSubcommand = jest.fn().mockReturnValue(sub);
 
-        await command.execute(interaction);
+    await command.execute(interaction);
 
-        expect(getCmd()).toHaveBeenCalledWith(interaction);
-    });
+    expect(getCmd()).toHaveBeenCalledWith(interaction);
+  });
 
-    it('replies with unknown subcommand for unknown sub', async () => {
-        const interaction = makeInteraction();
-        interaction.options.getSubcommand = jest.fn().mockReturnValue('unknown');
+  it('replies with unknown subcommand for unknown sub', async () => {
+    const interaction = makeInteraction();
+    interaction.options.getSubcommand = jest.fn().mockReturnValue('unknown');
 
-        await command.execute(interaction);
+    await command.execute(interaction);
 
-        expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({ content: i18n.t('common.unknownSubcommand') }));
-    });
+    expect(interaction.reply).toHaveBeenCalledWith(
+      expect.objectContaining({ content: i18n.t('common.unknownSubcommand') }),
+    );
+  });
 });
